@@ -15,6 +15,14 @@ syncs your writing between devices through a private GitHub repository that you 
 - **The window.** It's an animated pixel-art view of the coast with sea stacks, a lighthouse, gulls, surf, drizzle and fog.
   The time of day follows your clock. On the desk, a pixel typewriter types along with you: keys press, the
   carriage moves, and the bell rings on Return. Optional synthesized typewriter sounds go with it.
+- **Project types.** Fiction is the default. Screenplays, stage plays and songs & poetry each get a writing mode and their own exports:
+  - **Screenplay:** scene headings, action, character, parenthetical, dialogue and transition elements. Enter and Tab move
+    between them the way dedicated script software does, and character names autocomplete. Exports an industry-format PDF,
+    **Fountain** and **Final Draft (.fdx)**. `.fountain` files can be imported.
+  - **Stage play (British layout):** character names in a left column beside their speeches, italic stage directions, acts on
+    new pages, and an optional cast list from the Characters section. Exports PDF, Word and text.
+  - **Songs & poetry:** line-by-line writing with Verse/Chorus/Bridge labels and optional syllable counts. Exports lyric
+    sheets or a poetry chapbook as PDF, Word, text or Markdown.
 - **Corkboard and Outline views** for any folder. You can edit synopses on the index cards, and set status, labels and word
   targets.
 - **The inspector** shows the synopsis, status, label, word target, margin notes and **snapshots** (save a copy before a big

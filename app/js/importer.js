@@ -2,6 +2,7 @@
 // everything else (PDFs, images…) is kept as an attachment.
 import { sanitize, textToHtml } from './editor.js';
 import { mammoth } from './vendor.js';
+import { fountainToHtml } from './modes.js';
 
 const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -44,8 +45,17 @@ export const ext = name => (name.split('.').pop() || '').toLowerCase();
 export const baseName = name => name.replace(/\.[^.]+$/, '') || name;
 
 // Returns HTML for a text-like file.
-export async function convert(file) {
+export async function convert(file, kind = 'fiction') {
   const e = ext(file.name);
+  if (e === 'fountain' || (kind === 'screenplay' && (e === 'txt' || e === 'text'))) {
+    const text = await file.text();
+    if (e === 'fountain' || kind === 'screenplay') return fountainToHtml(text);
+  }
+  if (kind === 'songs' && (e === 'txt' || e === 'text' || e === 'md' || e === 'markdown')) {
+    // Keep every line and every blank line: in songs and poems, line breaks are the form.
+    return (await file.text()).replace(/\r\n?/g, '\n').split('\n')
+      .map(l => (/^\s*\[(.+)\]\s*$/.test(l) ? `<p class="so-sec">${esc(l.trim().slice(1, -1))}</p>` : `<p class="so-line">${esc(l.replace(/^#+\s*/, '')) || '<br>'}</p>`)).join('');
+  }
   if (e === 'docx') {
     const lib = await mammoth();
     const res = await lib.convertToHtml({ arrayBuffer: await file.arrayBuffer() }, {

@@ -441,6 +441,112 @@ check(await A.locator('#tree .row.sel .title').textContent() === 'The Dock at Da
   check(await A.locator('#elsewhere').count() === 0, '"Use Carver here" brings the first window back');
 }
 
+// ---- Project types: screenplay, stage play (British layout), songs & poetry
+async function newKind(kind, title) {
+  await A.click('#btn-new-project'); await A.waitForSelector('dialog.newproj');
+  await A.fill('#np-title', title); await A.click(`.np-kind:has(input[value=${kind}])`); await A.check('dialog.newproj input[name=starter]');
+  await A.click('dialog.newproj button[value=ok]'); await A.waitForSelector('#page');
+  await A.click('#page');
+}
+const K = A.keyboard;
+async function compileAndGet(kind) {
+  await A.evaluate(t => { const p = window.carver.store.allItems().find(i => i.title === t); window.carver.select(p.id); }, kind);
+  await A.waitForSelector('[data-compile]'); await A.click('[data-compile]');
+  await A.waitForFunction(() => /\d+ pages?/.test(document.querySelector('.cmp-info')?.textContent || ''));
+  return A.evaluate(() => ({ presets: [...document.querySelectorAll('.cmp-preset input')].map(i => i.value), exports: [...document.querySelectorAll('[data-export]')].map(b => b.dataset.export), info: document.querySelector('.cmp-info').textContent }));
+}
+{
+  // Screenplay
+  await newKind('screenplay', 'Low Water');
+  for (let n = 0; n < 6; n++) {
+    await K.type(`ext. harbor road - night`); await K.press('Enter');
+    await K.type('Rain hammers the tin roofs. Somewhere a dog barks twice and stops. '.repeat(2)); await K.press('Enter');
+    await K.press('Tab'); await K.type('Mara'); await K.press('Enter');
+    await K.type('They should be back by now. The radio said the bar was calm.'); await K.press('Enter');
+    await K.press('Tab'); await K.type('Jonah (v.o.)'); await K.press('Enter');
+    await K.press('Tab'); await K.type('(quietly)'); await K.press('Enter');
+    await K.type('Give it an hour.'); await K.press('Enter');
+  }
+  await K.press('Tab'); await K.press('Tab'); await K.type('cut to:'); await K.press('Enter');
+  await A.waitForTimeout(700);
+  const sp = await A.evaluate(() => [...document.querySelectorAll('#page p')].slice(0, 7).map(p => p.className));
+  check(JSON.stringify(sp) === '["sp-scene","sp-action","sp-char","sp-dial","sp-char","sp-paren","sp-dial"]', `screenplay Enter/Tab flow (${sp.join(' ')})`);
+  await A.screenshot({ path: `${OUT}/18-screenplay-editor.png` });
+  const c = await compileAndGet('Low Water');
+  check(JSON.stringify(c.presets) === '["screenplay"]' && JSON.stringify(c.exports) === '["pdf","fountain","fdx"]', `screenplay compile offers only screenplay formats (${c.info})`);
+  const sh = await A.evaluate(() => { const pg = [...document.querySelectorAll('#compile .cmp-page')]; return { n: pg.length, head: pg[2]?.querySelector('.cmp-rh')?.textContent, over: pg.filter(p => { const b = p.querySelector('.cmp-body-box'); return b && b.scrollHeight > b.clientHeight + 1; }).length, detail: pg.map(p => { const b = p.querySelector('.cmp-body-box'); return b ? `${b.scrollHeight}/${b.clientHeight}:${b.firstElementChild?.className}` : 'x'; }).join(' ') }; });
+  check(sh.n >= 3 && sh.head === '2.' && sh.over === 0, `screenplay pages: numbered top right, no overflow (${sh.n} pages, page 3 header "${sh.head}", ${sh.detail})`);
+  await A.evaluate(() => document.querySelectorAll('#compile .cmp-wrap')[1].scrollIntoView());
+  await A.screenshot({ path: `${OUT}/19-screenplay-compile.png` });
+  const fountain = fs.readFileSync(await exportBytes('fountain'), 'utf8');
+  check(fountain.startsWith('Title: Low Water') && fountain.includes('\nEXT. HARBOR ROAD - NIGHT\n') && fountain.includes('\nMARA\nThey should be back') && fountain.includes('(quietly)\nGive it an hour.') && fountain.includes('CUT TO:'), 'Fountain export');
+  const fdx = fs.readFileSync(await exportBytes('fdx'), 'utf8');
+  check(/<Paragraph Type="Scene Heading"><Text>EXT\. HARBOR ROAD - NIGHT<\/Text>/.test(fdx) && fdx.includes('<Paragraph Type="Parenthetical"><Text>(quietly)</Text>') && fdx.includes('<Paragraph Type="Character"><Text>JONAH (V.O.)</Text>'), 'Final Draft export');
+  fs.writeFileSync(path.join(OUT, 'script-exports.json'), JSON.stringify({ fdx: fdx.length }));
+  await A.click('#compile [data-c=close]');
+  // Fountain round trip: import the exported file back into the Script folder
+  fs.writeFileSync(path.join(FIX, 'Imported.fountain'), fountain);
+  const scriptFolder = await A.evaluate(() => { const s = window.carver.store; const p = s.allItems().find(i => i.title === 'Low Water'); return s.children(p.id).find(c => c.role === 'manuscript').id; });
+  await A.evaluate(id => window.carver.select(id), scriptFolder);
+  await A.waitForSelector('[data-upload]');
+  const [fch] = await Promise.all([A.waitForEvent('filechooser'), A.click('[data-upload]')]);
+  await fch.setFiles(path.join(FIX, 'Imported.fountain'));
+  await A.waitForFunction(() => window.carver.store.allItems().some(i => i.title === 'Imported' && i.content.includes('sp-char')));
+  const imp = await A.evaluate(() => { const d = document.createElement('div'); d.innerHTML = window.carver.store.allItems().find(i => i.title === 'Imported').content; return [...d.querySelectorAll('p')].slice(0, 7).map(p => p.className); });
+  check(JSON.stringify(imp) === '["sp-scene","sp-action","sp-char","sp-dial","sp-char","sp-paren","sp-dial"]', 'Fountain import becomes a formatted script');
+
+  // Stage play (British layout)
+  await newKind('play', 'The Lighthouse Keepers');
+  for (let n = 0; n < 12; n++) {
+    await K.type('Margaret'); await K.press('Enter');
+    await K.type('You left the lamp burning again. Someone will see it from the point and think there is a ship in trouble.'); await K.press('Enter');
+    await K.type('Tom'); await K.press('Enter');
+    await K.type('Let them think it.'); await K.press('Enter');
+    await K.press('Tab'); await K.press('Tab'); await K.type('He crosses to the window. Rain against the glass.'); await K.press('Enter');
+  }
+  await A.waitForTimeout(700);
+  const pl = await A.evaluate(() => [...document.querySelectorAll('#page p')].slice(0, 5).map(p => p.className));
+  check(JSON.stringify(pl) === '["pl-char","pl-dial","pl-char","pl-dial","pl-dir"]', `play Enter/Tab flow (${pl.join(' ')})`);
+  const c2 = await compileAndGet('The Lighthouse Keepers');
+  check(JSON.stringify(c2.presets) === '["play"]', `play compile offers the British play format (${c2.info})`);
+  const pp = await A.evaluate(() => { const lines = [...document.querySelectorAll('#compile .pl-line')]; const first = lines[0]; const n = first?.querySelector('.pl-n'); return { count: lines.length, nameLeft: n && Math.round(n.getBoundingClientRect().left - first.getBoundingClientRect().left), act: document.querySelector('#compile .pl-act')?.textContent }; });
+  check(pp.count > 10 && pp.act === 'Act One', `play pages: names beside speeches, acts as headings (${pp.count} speeches)`);
+  await A.evaluate(() => document.querySelectorAll('#compile .cmp-wrap')[1].scrollIntoView());
+  await A.screenshot({ path: `${OUT}/20-play-compile.png` });
+  const playDocx = await exportBytes('docx');
+  fs.writeFileSync(path.join(OUT, 'play-docx.txt'), playDocx);
+  await A.click('#compile [data-c=close]');
+
+  // Songs & poetry
+  await newKind('songs', 'Salt & Cedar');
+  await K.type('[Verse]'); await K.press('Enter');
+  await K.type('The ferry horn is calling out across the water'); await K.press('Enter');
+  await K.type('I keep your letters folded in my coat'); await K.press('Enter'); await K.press('Enter');
+  await A.click('#tb-mode [data-sec=Chorus]');
+  await K.type('Hold the light, hold the light'); await K.press('Enter');
+  await K.type('Till the tide comes home tonight');
+  await A.waitForTimeout(700);
+  const so = await A.evaluate(() => [...document.querySelectorAll('#page p')].map(p => `${p.className}${p.dataset.syl ? `:${p.dataset.syl}` : ''}`));
+  check(JSON.stringify(so) === '["so-sec","so-line:13","so-line:10","so-line","so-sec","so-line:6","so-line:7"]', `songs: sections, stanzas and syllable counts (${so.join(' ')})`);
+  await A.evaluate(() => { const s = window.carver.store; const p = s.allItems().find(i => i.title === 'Salt & Cedar'); const f = s.children(p.id).find(c => c.role === 'manuscript'); s.create({ type: 'doc', parentId: f.id, title: 'Low Tide Hymn', content: '<p class="so-line">The water goes out and the water comes back</p><p class="so-line">and nothing I say makes it stay</p>' }); });
+  const c3 = await compileAndGet('Salt & Cedar');
+  check(JSON.stringify(c3.presets) === '["lyrics","chapbook"]', `songs compile offers lyric sheets and a chapbook (${c3.info})`);
+  const lyricsTxt = fs.readFileSync(await exportBytes('txt'), 'utf8');
+  check(lyricsTxt.includes('[Chorus]\nHold the light, hold the light') && lyricsTxt.includes('Low Tide Hymn'), 'lyric sheet text export');
+  await A.click('input[name=preset][value=chapbook]');
+  await A.waitForFunction(() => document.querySelector('#compile .so-toc .pg'));
+  await A.waitForTimeout(800);
+  const toc = await A.evaluate(() => [...document.querySelectorAll('#compile .so-toc')].map(t => t.textContent));
+  check(toc.length === 2 && toc.every(t => /\d$/.test(t) && !t.endsWith('00')), `chapbook contents has real page numbers (${toc.join(' | ')})`);
+  await A.screenshot({ path: `${OUT}/21-chapbook-compile.png` });
+  await A.click('#compile [data-c=close]');
+
+  // Script formatting survives sync to the other device
+  await syncNow(A); await syncNow(B);
+  const onPhone = await B.evaluate(() => window.carver.store.allItems().find(i => i.title === 'New Scene' && i.content.includes('sp-char'))?.content || '');
+  check(onPhone.includes('class="sp-char"') && onPhone.includes('class="sp-paren"'), 'script formatting syncs to the other device');
+}
+
 check(errors.length === 0, 'no page errors' + (errors.length ? ':\n  ' + errors.join('\n  ') : ''));
 console.log(`GitHub API calls: ${gh.calls}`);
 await browser.close();

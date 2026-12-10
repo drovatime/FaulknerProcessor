@@ -263,6 +263,7 @@ input[type=range] { accent-color: var(--accent); }
 #toolbar::-webkit-scrollbar { display: none; }
 .mode-editor #toolbar { display: flex; }
 #toolbar button {
+  flex: none;
   min-width: 34px; height: 30px; padding: 0 8px;
   font-size: 19px; background: none; border: 2px solid transparent; cursor: pointer; color: var(--ink);
   font-family: 'Courier Prime', monospace;
@@ -300,7 +301,7 @@ input[type=range] { accent-color: var(--accent); }
 }
 .page p { margin: 0; }
 .page p + p { text-indent: 2em; }
-.para-spaced .sheet:not(.is-note) .page p { text-indent: 0; margin: 0 0 .9em; }
+.para-spaced .sheet:not(.is-note):not(.mode-screenplay):not(.mode-play):not(.mode-songs) .page p { text-indent: 0; margin: 0 0 .9em; }
 .page h1, .page h2, .page h3 { font-size: 1.2em; text-align: center; margin: 1.2em 0 .8em; letter-spacing: .04em; }
 .page h2 + p, .page hr + p, .page blockquote + p { text-indent: 0; }
 .page blockquote { margin: 1em 2em; font-style: italic; }
@@ -685,3 +686,100 @@ dialog.newproj .ask-body { max-height: min(86dvh, 900px); overflow-y: auto; padd
 .elsewhere-card { max-width: 420px; padding: 22px 24px; background: var(--paper); color: var(--ink); border: 2px solid var(--ink); box-shadow: 8px 8px 0 var(--shadow); }
 .elsewhere-card h2 { margin: 0 0 8px; font-size: 26px; font-weight: normal; color: var(--accent); }
 .elsewhere-card p { margin: 0 0 16px; font-size: 15px; color: var(--muted); }
+
+/* ---------------------------------------------------------------- project types */
+.np-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 6px; }
+.np-kind { position: relative; display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: center; padding: 8px 10px; background: var(--panel); border: 2px solid var(--line); cursor: pointer; }
+.np-kind input { position: absolute; opacity: 0; pointer-events: none; }
+.np-kind .px-icon { width: 16px; height: 16px; color: var(--accent); }
+.np-kind b { font-family: 'VT323', monospace; font-weight: normal; font-size: 19px; }
+.np-kind em { grid-column: 1 / -1; font-style: normal; font-size: 12px; line-height: 1.35; color: var(--muted); margin-top: 2px; }
+.np-kind.on { border-color: var(--accent); background: var(--sel); }
+.np-kind:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Mode toolbar */
+#tb-mode { display: contents; }
+#tb-mode button { font-family: 'VT323', monospace !important; font-size: 17px !important; white-space: nowrap; }
+.tb-mode-sep { display: none !important; }
+.ed-mode .tb-mode-sep { display: inline-block !important; }
+.ed-mode #toolbar [data-cmd="h2"], .ed-mode #toolbar [data-cmd="quote"], .ed-mode #toolbar [data-cmd="break"] { display: none; }
+.ed-mode #toolbar [data-cmd="break"] + .sep { display: none; }
+
+/* Screenplay: industry layout on a 60-column Courier page */
+.sheet.mode-screenplay .page { font-family: 'Courier Prime', 'Courier New', monospace; line-height: 1.25; max-width: 61ch; margin: 0 auto; }
+.sheet.mode-screenplay .page p { text-indent: 0; margin: 1.25em 0 0; }
+.sheet.mode-screenplay .page p:first-child { margin-top: 0; }
+.sheet.mode-screenplay .page p.sp-scene { text-transform: uppercase; font-weight: 700; margin-top: 2.2em; }
+.sheet.mode-screenplay .page p.sp-char { text-transform: uppercase; margin-left: 22ch; }
+.sheet.mode-screenplay .page p.sp-paren, .sheet.mode-screenplay .page p.sp-dial { margin-top: 0; }
+.sheet.mode-screenplay .page p.sp-paren { margin-left: 16ch; max-width: 26ch; }
+.sheet.mode-screenplay .page p.sp-dial { margin-left: 10ch; max-width: 36ch; }
+.sheet.mode-screenplay .page p.sp-trans { text-transform: uppercase; text-align: right; }
+
+/* Stage play, British layout: the name sits in a left column beside the speech */
+.sheet.mode-play { --pl-col: 9.5em; }
+.sheet.mode-play .page p { text-indent: 0; margin: 0; }
+.sheet.mode-play .page p.pl-char { float: left; clear: both; width: var(--pl-col); padding-right: .8em; margin-top: .9em; font-size: .86em; line-height: calc(1.75em / .86); font-weight: 700; letter-spacing: .05em; text-transform: uppercase; overflow-wrap: anywhere; }
+.sheet.mode-play .page p.pl-dial { margin-left: var(--pl-col); margin-top: .9em; }
+.sheet.mode-play .page p.pl-dir { clear: both; margin-left: var(--pl-col); margin-top: .9em; font-style: italic; color: color-mix(in srgb, var(--ink) 78%, var(--paper)); }
+.sheet.mode-play .page p.pl-scene { clear: both; margin: 1.8em 0 .4em; text-align: center; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+.sheet.mode-play .page p:first-child { margin-top: 0; }
+@media (max-width: 760px) { .sheet.mode-play { --pl-col: 6.5em; } }
+
+/* Songs & poetry: one line per paragraph, section labels, optional syllable counts */
+.sheet.mode-songs .page p { text-indent: 0; margin: 0; min-height: 1.75em; position: relative; }
+.sheet.mode-songs .page p.so-sec { margin-top: 1em; font-weight: 700; font-size: .78em; line-height: calc(1.75em / .78); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+.sheet.mode-songs .page p:first-child { margin-top: 0; }
+.sheet.syl-on .so-line[data-syl]::after { content: attr(data-syl); position: absolute; right: -2.4em; top: 0; width: 2em; text-align: right; font: .62em/2.8 'VT323', monospace; color: var(--muted); pointer-events: none; }
+@media (max-width: 760px) { .sheet.syl-on .so-line[data-syl]::after { right: -1.5em; } }
+
+/* Character-name suggestion */
+.char-suggest { position: absolute; z-index: 3; padding: 2px 8px; background: var(--chrome); color: var(--chrome-muted); font: 15px/1.3 'Courier Prime', monospace; text-transform: uppercase; border: 2px solid #0005; cursor: pointer; white-space: nowrap; }
+.char-suggest b { color: var(--chrome-ink); font-weight: normal; }
+.char-suggest em { font-style: normal; font-family: 'VT323', monospace; text-transform: none; margin-left: 6px; opacity: .7; }
+
+/* ---------------------------------------------------------------- compiled scripts, plays and songs */
+/* Screenplay: Courier 12, 6 lines an inch, industry indents measured from the 1.5″ left margin */
+.cmp-typeset.k-screenplay p { margin: 0; text-indent: 0; text-align: left; hyphens: manual; -webkit-hyphens: manual; }
+.cmp-typeset.k-screenplay p.sp-scene { margin-top: 2em; text-transform: uppercase; }
+.cmp-typeset.k-screenplay p.sp-action { margin-top: 1em; }
+.cmp-typeset.k-screenplay p.sp-char { margin-top: 1em; margin-left: 2.2in; text-transform: uppercase; }
+.cmp-typeset.k-screenplay p.sp-paren { margin-left: 1.6in; width: 2in; }
+.cmp-typeset.k-screenplay p.sp-dial { margin-left: 1in; width: 3.5in; }
+.cmp-typeset.k-screenplay p.sp-trans { margin-top: 1em; text-align: right; text-transform: uppercase; }
+.cmp-measure.k-screenplay > :first-child, .k-screenplay .cmp-body-box > :first-child,
+.cmp-measure.k-play > :first-child, .k-play .cmp-body-box > :first-child { margin-top: 0 !important; }
+.k-screenplay .cmp-rh { text-align: right; font-size: 1em; letter-spacing: 0; text-transform: none; color: inherit; }
+.cmp-typeset .sp-title { position: relative; display: flow-root; text-align: center; }
+.cmp-typeset .sp-title .t { margin-top: 3in; text-transform: uppercase; text-decoration: underline; }
+.cmp-typeset .sp-title .by { margin-top: 1em; }
+.cmp-typeset .sp-title .src { margin-top: 2em; }
+.cmp-typeset .sp-title .contact { position: absolute; left: 0; bottom: 0; text-align: left; }
+.cmp-typeset .sp-title .draft { position: absolute; right: 0; bottom: 0; text-align: right; }
+
+/* Stage play, British layout: names in a left column, speeches beside them */
+.cmp-typeset.k-play { --col: 1.4in; }
+.cmp-typeset.k-play p { margin: 0; text-indent: 0; text-align: left; }
+.cmp-typeset.k-play p.pl-line, .cmp-typeset.k-play p.pl-cast { margin-top: .6em; padding-left: var(--col); text-indent: calc(-1 * var(--col)); }
+.cmp-typeset.k-play p.pl-line.cont { text-indent: 0; }
+.cmp-typeset.k-play .pl-n { display: inline-block; width: var(--col); padding-right: .6em; box-sizing: border-box; text-indent: 0; vertical-align: top; font-weight: 700; font-size: .92em; letter-spacing: .03em; text-transform: uppercase; overflow-wrap: anywhere; }
+.cmp-typeset.k-play p.pl-cont { margin-top: .3em; padding-left: var(--col); }
+.cmp-typeset.k-play p.pl-dir { margin-top: .6em; padding-left: var(--col); font-style: italic; }
+.cmp-typeset.k-play p.pl-scene { margin: 1.6em 0 .5em; text-align: center; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.cmp-typeset.k-play p.pl-act { margin: 0 0 1.4em; text-align: center; font-size: 1.15em; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.cmp-typeset .pl-cast-head, .cmp-typeset .so-contents-head { margin: 0 0 1.4em; text-align: center; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+.cmp-typeset .pl-title, .cmp-typeset .so-titlepage { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.cmp-typeset .pl-title .t, .cmp-typeset .so-titlepage .t { margin-top: 30%; font-size: 2em; line-height: 1.15; font-weight: 700; }
+.cmp-typeset .pl-title .by, .cmp-typeset .so-titlepage .by { margin-top: 1.2em; font-size: 1.05em; }
+.cmp-typeset .pl-title .contact { position: absolute; left: 0; bottom: 0; text-align: left; }
+.cmp-typeset .so-titlepage .copy { position: absolute; left: 0; right: 0; bottom: 0; font-size: .8em; }
+
+/* Songs & poetry */
+.cmp-typeset.k-songs p { margin: 0; text-indent: 0; text-align: left; hyphens: manual; -webkit-hyphens: manual; }
+.cmp-typeset.k-songs p.so-title { margin: 0 0 1.2em; font-size: 1.45em; line-height: 1.2; font-weight: 600; }
+.cmp-typeset.k-songs p.so-sec { margin-top: .8em; font-style: italic; font-variant: small-caps; letter-spacing: .05em; color: #555; }
+.cmp-typeset.k-songs p.so-gap { height: .9em; }
+.cmp-typeset.k-songs p.so-line { padding-left: 1.5em; text-indent: -1.5em; }
+.cmp-typeset.k-songs p.so-toc { display: flex; justify-content: space-between; gap: 1em; margin-top: .35em; }
+.cmp-typeset.k-songs .so-toc .pg { font-variant-numeric: tabular-nums; }
+.cmp-typeset .so-part { display: flex; align-items: center; justify-content: center; font-size: 1.4em; letter-spacing: .12em; text-transform: uppercase; }

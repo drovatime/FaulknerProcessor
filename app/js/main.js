@@ -10,15 +10,16 @@ import { openCompile } from './compile.js';
 import * as importer from './importer.js';
 import * as files from './files.js';
 import { pdfjs } from './vendor.js';
+import { MODES, collectNames } from './modes.js';
 
 // ---------------------------------------------------------------- settings
-const APP_VERSION = '2026.12.10-a';
+const APP_VERSION = '2026.12.10-b';
 const SETTINGS_KEY = 'faulkner.settings';
 const DEFAULTS = {
   theme: 'auto', font: 'courier', fontSize: 19, width: 680,
   typewriter: true, paragraphs: 'indent', smartQuotes: true, sounds: true, volume: 0.45,
   scene: true, sceneTime: 'auto', weather: 'auto', body: 'seafoam', motion: true,
-  dailyGoal: 500, orcas: true, radioStation: 'fog', radioVolume: 0.5,
+  dailyGoal: 500, syllables: true, orcas: true, radioStation: 'fog', radioVolume: 0.5,
 };
 let settings = { ...DEFAULTS, ...safeJSON(localStorage.getItem(SETTINGS_KEY)) };
 function safeJSON(s) { try { return JSON.parse(s) || {}; } catch { return {}; } }
@@ -101,8 +102,19 @@ const TEMPLATES = {
   premise: T(['Logline', 'Premise', 'Theme', 'Protagonist', 'Antagonistic force', 'Ending']),
 };
 
+// Project types. Fiction is the default and behaves exactly as before; the others add a
+// writing mode for their script or song documents and their own compile formats.
+const KINDS = {
+  fiction: { label: 'Novel & fiction', blurb: 'Chapters and scenes. Exports manuscripts, paperbacks and eBooks.', icon: 'book', titles: {}, defaults: ['outline', 'characters', 'places', 'notes', 'research'], starter: 'Chapter One and a first scene', ms: 'The book itself: chapters and scenes' },
+  screenplay: { label: 'Screenplay', blurb: 'Industry formatting. Exports PDF, Fountain and Final Draft.', icon: 'film', titles: { manuscript: 'Script', places: 'Locations' }, defaults: ['outline', 'characters', 'places', 'notes', 'research'], starter: 'A first scene', ms: 'The script, scene by scene' },
+  play: { label: 'Stage play', blurb: 'British layout: names beside speeches, italic stage directions.', icon: 'mask', titles: { manuscript: 'Script', places: 'Settings' }, defaults: ['outline', 'characters', 'places', 'notes'], starter: 'Act One and a first scene', ms: 'The script, act by act' },
+  songs: { label: 'Songs & poetry', blurb: 'Line-by-line writing with section labels and syllable counts.', icon: 'music', titles: { manuscript: 'Songs & Poems', notes: 'Ideas & Lines' }, defaults: ['notes'], starter: 'A first song or poem', ms: 'One document per song or poem' },
+};
+const kindOf = id => { const p = store.projectOf(id); return (p && KINDS[p.kind]) ? p.kind : 'fiction'; };
+const sectionTitle = (kind, role) => KINDS[kind].titles[role] || ROLE_INFO[role].title;
+
 function iconFor(it) {
-  if (it.type === 'project') return 'book';
+  if (it.type === 'project') return (KINDS[it.kind] || KINDS.fiction).icon;
   if (it.type === 'folder') return it.role && ROLE_INFO[it.role] ? ROLE_INFO[it.role].icon : (expanded.has(it.id) ? 'folderOpen' : 'folder');
   if (it.type === 'note') return 'note';
   if (it.type === 'file') return files.fileKind(it.mime) === 'image' ? 'image' : 'clip';
@@ -122,22 +134,27 @@ const SECTION_HINTS = {
 function addSection(projectId, role, { premise = true } = {}) {
   const existing = store.children(projectId).find(c => c.role === role);
   if (existing) return existing;
-  const f = store.create({ type: 'folder', parentId: projectId, title: ROLE_INFO[role].title, role, order: SECTIONS.indexOf(role) + 1 });
+  const kind = kindOf(projectId);
+  const f = store.create({ type: 'folder', parentId: projectId, title: sectionTitle(kind, role), role, order: SECTIONS.indexOf(role) + 1 });
   if (role === 'outline' && premise) store.create({ type: 'note', parentId: f.id, title: 'Premise', content: TEMPLATES.premise });
   return f;
 }
 
-function createProject({ title, sections, starter, premise }) {
-  const p = store.create({ type: 'project', title: title || 'Untitled Project' });
+function createProject({ kind = 'fiction', title, sections, starter, premise }) {
+  const p = store.create({ type: 'project', title: title || 'Untitled Project', ...(kind !== 'fiction' ? { kind } : {}) });
   const ms = addSection(p.id, 'manuscript');
   for (const role of SECTIONS.slice(1)) if (sections.includes(role)) addSection(p.id, role, { premise });
   expanded.add(p.id);
   expanded.add(ms.id);
   let first = null;
   if (starter) {
-    const ch = store.create({ type: 'folder', parentId: ms.id, title: 'Chapter One' });
-    first = store.create({ type: 'doc', parentId: ch.id, title: 'New Scene' });
-    expanded.add(ch.id);
+    if (kind === 'fiction' || kind === 'play') {
+      const ch = store.create({ type: 'folder', parentId: ms.id, title: kind === 'play' ? 'Act One' : 'Chapter One' });
+      first = store.create({ type: 'doc', parentId: ch.id, title: 'New Scene' });
+      expanded.add(ch.id);
+    } else {
+      first = store.create({ type: 'doc', parentId: ms.id, title: kind === 'songs' ? 'New Song' : 'New Scene' });
+    }
   }
   saveExpanded();
   select(first ? first.id : ms.id);
@@ -147,21 +164,21 @@ function createProject({ title, sections, starter, premise }) {
 
 function newProject() {
   const remembered = safeJSON(localStorage.getItem('faulkner.newproject'));
-  const chosen = remembered.sections || SECTIONS.slice(1);
   const starter = remembered.starter ?? true;
   const premise = remembered.premise ?? true;
+  let kind = 'fiction';
   const dlg = document.createElement('dialog');
   dlg.className = 'ask newproj';
   dlg.innerHTML = `<form method="dialog" class="ask-body">
     <h2 class="pixel">New project</h2>
     <label class="field"><span>Working title</span><input id="np-title" placeholder="Untitled Project" autocomplete="off"></label>
     <p class="muted tiny">You can change the title any time from the binder, the inspector or the folder view.</p>
-    <div class="field"><span>Sections</span>
-      <label class="check"><input type="checkbox" checked disabled> <span><b>Manuscript</b> <em class="muted">The book itself: chapters and scenes</em></span></label>
-      ${SECTIONS.slice(1).map(r => `<label class="check"><input type="checkbox" name="sec" value="${r}" ${chosen.includes(r) ? 'checked' : ''}> <span><b>${ROLE_INFO[r].title}</b> <em class="muted">${SECTION_HINTS[r]}</em></span></label>`).join('')}
+    <div class="field"><span>Type</span>
+      <div class="np-kinds">${Object.entries(KINDS).map(([k, v]) => `<label class="np-kind ${k === kind ? 'on' : ''}"><input type="radio" name="kind" value="${k}" ${k === kind ? 'checked' : ''}>${icon(v.icon)}<b>${v.label}</b><em>${v.blurb}</em></label>`).join('')}</div>
     </div>
+    <div class="field"><span>Sections</span><div class="np-sections"></div></div>
     <div class="field"><span>Get started with</span>
-      <label class="check"><input type="checkbox" name="starter" ${starter ? 'checked' : ''}> <span>Chapter One and an opening scene</span></label>
+      <label class="check"><input type="checkbox" name="starter" ${starter ? 'checked' : ''}> <span class="np-starter"></span></label>
       <label class="check np-premise"><input type="checkbox" name="premise" ${premise ? 'checked' : ''}> <span>A premise worksheet in the Outline</span></label>
     </div>
     <p class="muted tiny">Every folder can be shown as a corkboard of index cards or as an outline. Missing a section later? Add it from the project’s ⋯ menu.</p>
@@ -171,17 +188,31 @@ function newProject() {
   document.body.appendChild(dlg);
   const form = dlg.querySelector('form');
   const title = dlg.querySelector('#np-title');
+  const renderSections = () => {
+    const K = KINDS[kind];
+    const chosen = kind === 'fiction' ? (remembered.sections || K.defaults) : K.defaults;
+    dlg.querySelector('.np-sections').innerHTML = `
+      <label class="check"><input type="checkbox" checked disabled> <span><b>${sectionTitle(kind, 'manuscript')}</b> <em class="muted">${K.ms}</em></span></label>
+      ${SECTIONS.slice(1).map(r => `<label class="check"><input type="checkbox" name="sec" value="${r}" ${chosen.includes(r) ? 'checked' : ''}> <span><b>${sectionTitle(kind, r)}</b> <em class="muted">${SECTION_HINTS[r]}</em></span></label>`).join('')}`;
+    dlg.querySelector('.np-starter').textContent = K.starter;
+    dlg.querySelectorAll('.np-kind').forEach(l => l.classList.toggle('on', l.querySelector('input').value === kind));
+    syncPremise();
+  };
   const syncPremise = () => {
-    const on = form.querySelector('input[name=sec][value=outline]').checked;
+    const on = form.querySelector('input[name=sec][value=outline]')?.checked;
     dlg.querySelector('.np-premise').classList.toggle('off', !on);
     form.premise.disabled = !on;
   };
-  form.addEventListener('change', syncPremise);
-  syncPremise();
+  form.addEventListener('change', e => {
+    if (e.target.name === 'kind') { kind = e.target.value; renderSections(); }
+    else syncPremise();
+  });
+  renderSections();
   title.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); dlg.close('ok'); } });
   dlg.addEventListener('close', () => {
     const ok = dlg.returnValue === 'ok';
     const opts = {
+      kind,
       title: title.value.trim(),
       sections: [...form.querySelectorAll('input[name=sec]:checked')].map(i => i.value),
       starter: form.starter.checked,
@@ -189,7 +220,7 @@ function newProject() {
     };
     dlg.remove();
     if (!ok) return;
-    localStorage.setItem('faulkner.newproject', JSON.stringify({ sections: opts.sections, starter: opts.starter, premise: opts.premise }));
+    localStorage.setItem('faulkner.newproject', JSON.stringify({ ...remembered, ...(kind === 'fiction' ? { sections: opts.sections } : {}), starter: opts.starter, premise: opts.premise }));
     createProject(opts);
     if (narrow()) closeDrawers();
   });
@@ -202,7 +233,7 @@ function newChild(parentId, type) {
   if (parent && !isContainer(parent)) { parentId = parent.parentId; }
   const role = parentId ? store.roleOf(parentId) : null;
   if (!type) type = role && ['characters', 'places', 'notes', 'research', 'outline'].includes(role) ? 'note' : 'doc';
-  const titles = { doc: 'New Scene', note: role === 'characters' ? 'New Character' : role === 'places' ? 'New Place' : 'New Note', folder: 'New Folder' };
+  const titles = { doc: role === 'manuscript' && kindOf(parentId) === 'songs' ? 'New Song' : 'New Scene', note: role === 'characters' ? 'New Character' : role === 'places' ? 'New Place' : 'New Note', folder: 'New Folder' };
   const content = type !== 'folder' && (role === 'characters' || role === 'places') ? TEMPLATES[role] : '';
   const it = store.create({ type, parentId, title: titles[type], content });
   if (parentId) { expanded.add(parentId); saveExpanded(); }
@@ -455,7 +486,7 @@ function renderCrumbs() {
 $('#crumbs').addEventListener('click', e => { const a = e.target.closest('a[data-id]'); if (a) { e.preventDefault(); select(a.dataset.id); } });
 
 function renderView() {
-  app.classList.remove('mode-editor', 'mode-board', 'mode-welcome', 'mode-trash', 'mode-file');
+  app.classList.remove('mode-editor', 'mode-board', 'mode-welcome', 'mode-trash', 'mode-file', 'ed-mode');
   if (selected === 'trash') return renderTrash();
   const it = store.get(selected);
   if (!it || store.isHidden(selected)) {
@@ -477,21 +508,53 @@ function renderWelcome() {
       <button class="btn big" data-w="new">${icon('plus')} Start a new project</button>
       ${!sync.isConfigured() ? `<button class="btn ghost big" data-w="sync">${icon('gear')} Connect sync</button>` : ''}
     </div>
-    ${projects.length ? `<h2 class="pixel small">Your projects</h2><div class="proj-list">${projects.map(p => `<button class="proj" data-id="${p.id}">${icon('book')}<span>${esc(p.title)}</span><em>${fmt(store.wordsUnder(p.id, { docsOnly: true }))} words</em></button>`).join('')}</div>` : ''}
+    ${projects.length ? `<h2 class="pixel small">Your projects</h2><div class="proj-list">${projects.map(p => `<button class="proj" data-id="${p.id}">${icon(iconFor(p))}<span>${esc(p.title)}</span><em>${p.kind && KINDS[p.kind] ? `${KINDS[p.kind].label} · ` : ''}${fmt(store.wordsUnder(p.id, { docsOnly: true }))} words</em></button>`).join('')}</div>` : ''}
   </div></div>`;
   view.querySelector('[data-w="new"]').onclick = () => newProject();
   view.querySelector('[data-w="sync"]')?.addEventListener('click', () => openSettings('sync'));
   view.querySelectorAll('.proj').forEach(b => b.onclick = () => select(b.dataset.id));
 }
 
+// Script and song documents get a writing mode; everything else (fiction, notes) is plain prose.
+function modeFor(it) {
+  if (it.type !== 'doc') return null;
+  const kind = kindOf(it.id);
+  return kind !== 'fiction' && store.roleOf(it.id) === 'manuscript' ? kind : null;
+}
+
+function renderModeBar(mode) {
+  const bar = $('#tb-mode');
+  app.classList.toggle('ed-mode', !!mode);
+  app.dataset.edmode = mode || '';
+  if (!mode) { bar.innerHTML = ''; return; }
+  const M = MODES[mode];
+  bar.innerHTML = M.elements.map(([cls, title, short]) => `<button data-el="${cls}" title="${esc(title)}${mode !== 'songs' ? ' (Tab cycles)' : ''}">${esc(short)}</button>`).join('')
+    + (mode === 'songs' ? `<span class="sep"></span>${M.sections.map(sec => `<button data-sec="${esc(sec)}" title="Add a ${esc(sec)} label">${esc(sec)}</button>`).join('')}
+       <span class="sep"></span><button data-syl class="toggle ${settings.syllables ? 'on' : ''}" title="Show syllables per line">Syllables</button>` : '');
+}
+function highlightElement(cls) {
+  $('#tb-mode').querySelectorAll('[data-el]').forEach(b => b.classList.toggle('on', b.dataset.el === cls));
+}
+
 function renderEditor(it) {
   app.classList.add('mode-editor');
-  view.innerHTML = `<div class="scroller"><div class="sheet ${it.type === 'note' ? 'is-note' : ''}">
+  const mode = modeFor(it);
+  view.innerHTML = `<div class="scroller"><div class="sheet ${it.type === 'note' ? 'is-note' : ''} ${mode ? `mode-${mode}` : ''} ${mode === 'songs' && settings.syllables ? 'syl-on' : ''}">
     <div class="page" id="page" role="textbox" aria-multiline="true" aria-label="${esc(it.title)}"></div>
   </div><div class="sheet-tail"></div></div>`;
   const page = $('#page');
+  renderModeBar(mode);
+  let namesCache = null, namesAt = 0;
+  const projectDocs = () => { const p = store.projectOf(it.id); return p ? store.descendants(p.id).filter(d => d.type === 'doc' && !d.trashed) : []; };
   editor = mountEditor(page, it, {
     settings: () => settings,
+    mode,
+    names: () => {
+      if (!mode || !MODES[mode].names) return [];
+      if (!namesCache || Date.now() - namesAt > 8000) { namesCache = collectNames(projectDocs(), MODES[mode].names); namesAt = Date.now(); }
+      return namesCache;
+    },
+    onElement: highlightElement,
     onKey: kind => {
       if (settings.sounds) sound.play(kind);
       scene?.key(kind);
@@ -633,7 +696,7 @@ async function uploadFiles(list, parentId) {
   for (const file of list) {
     try {
       if (importer.isConvertible(file.name)) {
-        const html = await importer.convert(file);
+        const html = await importer.convert(file, parentId ? kindOf(parentId) : 'fiction');
         const type = role === 'manuscript' ? 'doc' : 'note';
         const n = importer.headingCount(html);
         let split = false;
@@ -787,6 +850,7 @@ function renderInspector() {
   inspector.innerHTML = `
     <div class="insp-head"><span class="pixel">Inspector</span><button class="icon-btn close-insp" aria-label="Close">${icon('close')}</button></div>
     <label class="field"><span>Title</span><input data-f="title" value="${esc(it.title)}" placeholder="Untitled" spellcheck="true"></label>
+    ${it.type === 'project' ? `<label class="field"><span>Project type</span><select data-kind>${Object.entries(KINDS).map(([k, v]) => `<option value="${k}" ${k === (it.kind || 'fiction') ? 'selected' : ''}>${v.label}</option>`).join('')}</select></label>` : ''}
     <label class="field"><span>Synopsis</span><textarea data-f="synopsis" rows="5" placeholder="What happens here, in a sentence or two.">${esc(it.synopsis)}</textarea></label>
     <div class="field-row">
       <label class="field"><span>Status</span><select data-f="status">${STATUSES.map(s => `<option value="${esc(s)}" ${s === it.status ? 'selected' : ''}>${s || '—'}</option>`).join('')}</select></label>
@@ -820,6 +884,12 @@ function renderInspector() {
       if (f === 'label') renderBinder();
       if (f === 'target' || f === 'status') { renderInspectorSoon(); if (app.classList.contains('mode-board')) renderView(); }
     });
+  });
+  inspector.querySelector('[data-kind]')?.addEventListener('change', e => {
+    const v = e.target.value;
+    store.update(it.id, { kind: v === 'fiction' ? undefined : v });
+    toast(`${it.title} is now a ${KINDS[v].label.toLowerCase()} project. Its writing pages and compile formats follow the new type.`, 4500);
+    renderAll();
   });
   inspector.querySelector('[data-include]')?.addEventListener('change', e => store.update(it.id, { exclude: !e.target.checked }));
   inspector.querySelector('[data-snap]')?.addEventListener('click', async () => {
@@ -1203,6 +1273,17 @@ function toggleFocus(force) {
 
 $('#toolbar').addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });
 $('#toolbar').addEventListener('click', e => {
+  const m = e.target.closest('#tb-mode button');
+  if (m && editor?.mode) {
+    if (m.dataset.el) { editor.mode.setCurrent(m.dataset.el); highlightElement(m.dataset.el); }
+    else if (m.dataset.sec) editor.mode.insertSection(m.dataset.sec);
+    else if ('syl' in m.dataset) {
+      saveSettings({ syllables: !settings.syllables });
+      m.classList.toggle('on', settings.syllables);
+      view.querySelector('.sheet')?.classList.toggle('syl-on', settings.syllables);
+    }
+    return;
+  }
   const b = e.target.closest('button[data-cmd]');
   if (!b) return;
   if (b.dataset.cmd === 'typewriter') { saveSettings({ typewriter: !settings.typewriter }); return; }

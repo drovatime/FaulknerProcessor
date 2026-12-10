@@ -28,10 +28,41 @@ const TRIMS = {
   '5.5x8.5': { label: '5.5″ × 8.5″', size: [5.5, 8.5] },
   '6x9': { label: '6″ × 9″', size: [6, 9] },
   '8.5x11': { label: '8.5″ × 11″ (US Letter)', size: [8.5, 11] },
+  a4: { label: 'A4', size: [8.27, 11.69] },
   ebook: { label: 'Phone screen', size: [3.6, 6] },
 };
 
 export const PRESETS = {
+  // ---- Screenplay, stage play and songs projects (each lists only its own formats)
+  screenplay: {
+    for: 'screenplay', label: 'Screenplay', short: 'Screenplay',
+    blurb: 'Industry standard: Courier 12 pt, 1.5″ left margin, page numbers top right. Exports PDF, Fountain and Final Draft.',
+    kind: 'screenplay', trim: '8.5x11', trims: ['8.5x11', 'a4'], font: 'courier', size: 12, leading: 1, indent: 0, justify: false,
+    margins: { top: 1, bottom: 1, inside: 1.5, outside: 1 }, mirror: false, sceneBreak: '', heading: 'none',
+    exports: ['pdf', 'fountain', 'fdx'],
+  },
+  play: {
+    for: 'play', label: 'Stage play (British layout)', short: 'Play',
+    blurb: 'Character names in a left column beside their speeches, italic stage directions, each act on a new page.',
+    kind: 'play', trim: 'a4', trims: ['a4', '8.5x11'], font: 'times', size: 12, leading: 1.3, indent: 0, justify: false,
+    margins: { top: 1, bottom: 1, inside: 1, outside: 1 }, mirror: false, sceneBreak: '', heading: 'title',
+    exports: ['pdf', 'docx', 'txt'],
+  },
+  lyrics: {
+    for: 'songs', label: 'Lyric sheets', short: 'Lyrics',
+    blurb: 'Each song on its own page, with its title and section labels. Good for bandmates, rehearsals and copyright filings.',
+    kind: 'songs', trim: '8.5x11', trims: ['8.5x11', 'a4'], font: 'literata', size: 12, leading: 1.5, indent: 0, justify: false,
+    margins: { top: 1, bottom: 1, inside: 1.1, outside: 1.1 }, mirror: false, sceneBreak: '', heading: 'title',
+    exports: ['pdf', 'docx', 'txt', 'md'],
+  },
+  chapbook: {
+    for: 'songs', label: 'Poetry chapbook', short: 'Chapbook',
+    blurb: 'A small printed book: title page, contents, one poem to a page, page numbers.',
+    kind: 'songs', trim: '5.5x8.5', trims: ['5x8', '5.5x8.5', '6x9'], font: 'garamond', size: 11.5, leading: 1.45, indent: 0, justify: false,
+    margins: { top: 0.8, bottom: 0.8, inside: 0.75, outside: 0.6 }, mirror: true, sceneBreak: '', heading: 'title',
+    exports: ['pdf', 'docx', 'txt'],
+  },
+  // ---- Fiction
   manuscript: {
     label: 'Manuscript submission', short: 'Manuscript',
     blurb: 'Standard manuscript format for agents, editors and magazines: 12 pt, double-spaced, 1″ margins, name/title/page header.',
@@ -84,7 +115,9 @@ const HEADINGS = {
   number: '1',
   none: 'No headings',
 };
-const EXPORT_LABEL = { docx: 'Word (.docx)', pdf: 'PDF', epub: 'EPUB', md: 'Markdown', txt: 'Text' };
+const EXPORT_LABEL = { docx: 'Word (.docx)', pdf: 'PDF', epub: 'EPUB', md: 'Markdown', txt: 'Text', fountain: 'Fountain', fdx: 'Final Draft (.fdx)' };
+const SCRIPT_KINDS = ['screenplay', 'play', 'songs'];
+const presetsFor = kind => Object.entries(PRESETS).filter(([, p]) => (p.for || 'fiction') === kind);
 
 // KDP paperback minimum inside margins by page count.
 function kdpGutter(pages) {
@@ -319,14 +352,15 @@ async function paginate(cfg, L, flow, isStale) {
   applyTypeVars(host, L);
   host.style.width = `${box.w}px`;
   document.body.appendChild(host);
-  const fits = () => host.getBoundingClientRect().height <= box.h + 0.5;
+  const fits = () => host.getBoundingClientRect().height <= box.h - 0.25;
   const linePx = (L.o.size * 96 / 72) * L.o.leading;
   const pages = [];
   const finish = (force = false) => {
     if (!host.childNodes.length && !force) return;
     // Don't end a page on a scene break or a chapter heading.
     const carry = [];
-    while (host.lastElementChild && host.childNodes.length > 1 && (host.lastElementChild.classList.contains('scene-break') && !host.lastElementChild.classList.contains('end') || host.lastElementChild.classList.contains('chapter-head'))) {
+    const keeps = el => (el.classList.contains('scene-break') && !el.classList.contains('end')) || el.classList.contains('chapter-head') || el.classList.contains('keep');
+    while (host.lastElementChild && host.childNodes.length > 1 && keeps(host.lastElementChild)) {
       carry.unshift(host.removeChild(host.lastElementChild));
     }
     const firstKind = host.firstElementChild?.dataset.kind || 'body';
@@ -350,7 +384,7 @@ async function paginate(cfg, L, flow, isStale) {
       host.appendChild(node);
       if (fits()) { node = null; break; }
       host.removeChild(node);
-      if (node.tagName === 'P' && !node.classList.contains('scene-break')) {
+      if (node.tagName === 'P' && !node.classList.contains('scene-break') && !node.classList.contains('nosplit')) {
         const stops = wordStops(node);
         let lo = 1, hi = stops.length - 2, best = 0;
         while (lo <= hi) {
@@ -412,6 +446,12 @@ function decorate(pages, cfg, L) {
     } else if (P.kind === 'book') {
       if (pg.kind === 'body') head = n % 2 === 0 ? esc(meta.author || '') : esc(meta.title || '');
       if (pg.kind === 'body' || pg.kind === 'chapter') folio = String(n);
+    } else if (P.kind === 'screenplay') {
+      // Script pages are numbered from the first page after the title page; page 1 shows no number.
+      const sn = n - (o.titlePage ? 1 : 0);
+      if (pg.kind !== 'front' && sn > 1) head = `${sn}.`;
+    } else if (P.kind === 'play' || P.kind === 'songs') {
+      if (pg.kind !== 'front' && pg.kind !== 'blank') folio = String(n);
     }
     return { ...pg, n, head, folio, recto: n % 2 === 1 };
   });
@@ -467,6 +507,385 @@ async function setCover(file) {
   relayout();
 }
 
+// ------------------------------------------------------------------ scripts, plays and songs
+// Every document under the Script / Songs folder, in binder order, with the folders around them.
+function gatherEntries(rootId) {
+  const root = manuscriptRoot(rootId);
+  const out = [];
+  const walk = (id, depth) => {
+    for (const c of store.children(id)) {
+      if (c.exclude) continue;
+      if (c.type === 'folder') { out.push({ kind: 'folder', title: c.title, depth }); walk(c.id, depth + 1); }
+      else if (c.type === 'doc') out.push({ kind: 'doc', title: c.title, html: sanitize(c.content || ''), depth });
+    }
+  };
+  if (root.type === 'doc') out.push({ kind: 'doc', title: root.title, html: sanitize(root.content || ''), depth: 0 });
+  else walk(root.id, 0);
+  return out;
+}
+
+const MODE_DEFAULT = { screenplay: 'sp-action', play: 'pl-dial', songs: 'so-line' };
+// → [{ el: 'sp-char', html, text }] for one document, in reading order.
+function scriptBlocks(html, kind) {
+  const div = document.createElement('div');
+  div.innerHTML = html;
+  const out = [];
+  for (const n of div.childNodes) {
+    if (n.nodeType === 3) { if (n.data.trim()) out.push({ el: MODE_DEFAULT[kind], html: esc(n.data.trim()), text: n.data.trim() }); continue; }
+    if (n.nodeType !== 1) continue;
+    if (n.tagName === 'HR') { out.push({ el: 'break', html: '', text: '' }); continue; }
+    const el = [...n.classList].find(c => /^(sp|pl|so)-/.test(c)) || (/^H[1-3]$/.test(n.tagName) ? 'heading' : MODE_DEFAULT[kind]);
+    if (n.tagName === 'UL' || n.tagName === 'OL') { [...n.children].forEach(li => out.push({ el: MODE_DEFAULT[kind], html: li.innerHTML, text: li.textContent })); continue; }
+    out.push({ el, html: n.innerHTML, text: n.textContent });
+  }
+  return out;
+}
+
+function scriptFields(P, o, meta, sel) {
+  const fonts = P.kind === 'screenplay' ? [] : Object.entries(FONTS).filter(([k]) => k !== 'courier' || P.kind === 'play').map(([k, f]) => [k, f.label]);
+  return `
+      <h3>${P.kind === 'songs' ? 'Collection details' : 'Title page'}</h3>
+      <label class="field"><span>Title</span><input name="m.title" value="${esc(meta.title)}"></label>
+      <label class="field"><span>${P.kind === 'screenplay' ? 'Written by' : 'Author'}</span><input name="m.author" value="${esc(meta.author)}" placeholder="Your name"></label>
+      ${P.kind === 'screenplay' ? `
+        <label class="field"><span>Based on</span><input name="m.source" value="${esc(meta.source || '')}" placeholder="Optional, e.g. the novel by…"></label>
+        <label class="field"><span>Draft</span><input name="m.draft" value="${esc(meta.draft || '')}" placeholder="Optional, e.g. First draft, December 2026"></label>` : ''}
+      ${P.kind !== 'songs' ? `<label class="field"><span>Contact details</span><textarea name="m.contact" rows="4" placeholder="Name or agent&#10;Phone&#10;Email">${esc(meta.contact)}</textarea></label>` : ''}
+      ${P.kind === 'songs' && o.titlePage ? `<label class="field"><span>Copyright line</span><input name="m.copyright" value="${esc(meta.copyright || '')}" placeholder="© ${new Date().getFullYear()} ${esc(meta.author || 'Your name')}"></label>` : ''}
+
+      <h3>Layout</h3>
+      <div class="field-row">
+        ${P.trims.length > 1 ? `<label class="field"><span>Page size</span>${sel('o.trim', P.trims.map(t => [t, TRIMS[t].label]), o.trim)}</label>` : ''}
+        ${fonts.length ? `<label class="field"><span>Typeface</span>${sel('o.font', fonts, o.font)}</label>` : ''}
+      </div>
+      ${P.kind !== 'screenplay' ? `<div class="field-row">
+        <label class="field"><span>Size (pt)</span><input type="number" name="o.size" min="9" max="16" step="0.5" value="${o.size}"></label>
+        <label class="field"><span>Line spacing</span><input type="number" name="o.leading" min="1" max="2" step="0.05" value="${o.leading}"></label>
+      </div>` : ''}
+      <label class="check"><input type="checkbox" name="o.titlePage" ${o.titlePage ? 'checked' : ''}> Title page</label>
+      ${P.kind === 'play' ? `
+        <label class="check"><input type="checkbox" name="o.cast" ${o.cast ? 'checked' : ''}> Cast list (from your Characters section)</label>
+        <label class="check"><input type="checkbox" name="o.sceneTitles" ${o.sceneTitles ? 'checked' : ''}> Print each scene’s binder title as a heading</label>` : ''}
+      ${P.kind === 'songs' ? `
+        <label class="check"><input type="checkbox" name="o.contents" ${o.contents ? 'checked' : ''}> Contents page</label>
+        <label class="check"><input type="checkbox" name="o.sections" ${o.sections ? 'checked' : ''}> Show section labels (Verse, Chorus…)</label>` : ''}`;
+}
+
+function buildScriptFlow(cfg, L, entries, pageOf) {
+  const { P, o } = L;
+  const meta = cfg.meta;
+  const box = bodyBox(L);
+  const flow = [];
+  const brk = () => flow.push({ brk: true });
+  const add = (tag, cls, html, extra = {}) => {
+    const d = document.createElement(tag);
+    d.className = cls;
+    d.innerHTML = html;
+    for (const [k, v] of Object.entries(extra)) if (k === 'style') d.style.cssText = v; else d.setAttribute(k, v);
+    flow.push({ el: d });
+    return d;
+  };
+  const docs = entries.filter(e => e.kind === 'doc');
+  let words = 0;
+  for (const d of docs) words += store.countWords(d.html);
+  const title = meta.title || 'Untitled';
+  const lines = t => (t || '').split('\n').filter(l => l.trim()).map(esc).join('<br>');
+
+  if (o.titlePage) {
+    if (P.kind === 'screenplay') {
+      add('div', 'sp-title', `<div class="t">${esc(title)}</div>
+        <div class="by">${meta.author ? `Written by<br><br>${esc(meta.author)}` : ''}</div>
+        ${meta.source ? `<div class="src">${esc(meta.source)}</div>` : ''}
+        <div class="contact">${lines(meta.contact)}</div><div class="draft">${esc(meta.draft || '')}</div>`, { 'data-kind': 'front', style: `height:${box.h - 2}px` });
+    } else if (P.kind === 'play') {
+      add('div', 'pl-title', `<div class="t">${esc(title)}</div><div class="by">${meta.author ? `by ${esc(meta.author)}` : ''}</div>
+        <div class="contact">${lines(meta.contact)}</div>`, { 'data-kind': 'front', style: `height:${box.h - 2}px` });
+    } else {
+      add('div', 'so-titlepage', `<div class="t">${esc(title)}</div><div class="by">${esc(meta.author || '')}</div>
+        <div class="copy">${esc(meta.copyright || (meta.author ? `© ${new Date().getFullYear()} ${meta.author}` : ''))}</div>`, { 'data-kind': 'front', style: `height:${box.h - 2}px` });
+    }
+    brk();
+  }
+
+  if (P.kind === 'play' && o.cast) {
+    const proj = store.get(state.projectId);
+    const chars = store.children(proj.id).find(c => c.role === 'characters');
+    const cast = chars ? store.descendants(chars.id).filter(c => c.type !== 'folder' && !c.trashed) : [];
+    if (cast.length) {
+      add('div', 'pl-cast-head', 'Characters', { 'data-kind': 'front' });
+      for (const c of cast) add('p', 'pl-cast nosplit', `<span class="pl-n">${esc(c.title)}</span>${esc(c.synopsis || '')}`);
+      brk();
+    }
+  }
+
+  if (P.kind === 'songs' && o.contents) {
+    add('div', 'so-contents-head', 'Contents', { 'data-kind': 'front' });
+    docs.forEach((d, i) => add('p', 'so-toc nosplit', `<span>${esc(d.title)}</span><span class="pg">${pageOf && pageOf[i] ? pageOf[i] : '00'}</span>`));
+    brk();
+  }
+
+  let first = true;
+  let songIndex = 0;
+  for (const e of entries) {
+    if (e.kind === 'folder') {
+      // Top-level folders are acts in a play; in a songbook they become part titles.
+      if (P.kind === 'play' && e.depth === 0) { if (!first) brk(); add('p', 'pl-act keep nosplit', esc(e.title), { 'data-kind': 'chapter' }); first = false; }
+      if (P.kind === 'songs' && e.depth === 0) { if (!first) brk(); add('div', 'so-part', esc(e.title), { 'data-kind': 'front', style: `height:${box.h - 2}px` }); brk(); first = true; }
+      continue;
+    }
+    const blocks = scriptBlocks(e.html, P.kind);
+    if (P.kind === 'screenplay') {
+      for (const b of blocks) {
+        if (b.el === 'break' || b.el === 'heading') continue;
+        const el = b.el.startsWith('sp-') ? b.el : 'sp-action';
+        const keep = el === 'sp-scene' || el === 'sp-char' || el === 'sp-paren';
+        const nosplit = el !== 'sp-action';
+        add('p', `${el}${keep ? ' keep' : ''}${nosplit ? ' nosplit' : ''}`, b.html || '&nbsp;');
+      }
+    } else if (P.kind === 'play') {
+      if (o.sceneTitles) add('p', 'pl-scene keep nosplit', esc(e.title));
+      for (let i = 0; i < blocks.length; i++) {
+        const b = blocks[i];
+        if (b.el === 'pl-char') {
+          const next = blocks[i + 1];
+          if (next && (next.el === 'pl-dial' || !next.el.startsWith('pl-'))) { add('p', 'pl-line', `<span class="pl-n">${b.html}</span>${next.html}`); i++; }
+          else add('p', 'pl-line keep', `<span class="pl-n">${b.html}</span>`);
+        } else if (b.el === 'pl-scene' || b.el === 'heading') add('p', 'pl-scene keep nosplit', b.html);
+        else if (b.el === 'pl-dir') add('p', 'pl-dir', b.html);
+        else if (b.el !== 'break') add('p', 'pl-cont', b.html);
+      }
+    } else {
+      if (!first) brk();
+      add('p', 'so-title keep nosplit', esc(e.title), { 'data-kind': 'chapter', 'data-song': String(songIndex++) });
+      let gap = false;
+      for (const b of blocks) {
+        if (b.el === 'so-sec' || b.el === 'heading') { if (o.sections) add('p', 'so-sec keep nosplit', b.html); gap = false; continue; }
+        if (!b.text.trim() || b.el === 'break') { if (!gap) add('p', 'so-gap nosplit', ''); gap = true; continue; }
+        add('p', 'so-line nosplit', b.html);
+        gap = false;
+      }
+    }
+    first = false;
+  }
+  return { flow, words };
+}
+
+// ---- exporters for scripts, plays and songs
+const inlineMark = (node, marks) => [...node.childNodes].map(c => {
+  if (c.nodeType === 3) return c.data;
+  if (c.nodeType !== 1) return '';
+  const t = c.tagName, inner = inlineMark(c, marks);
+  if (!inner.trim()) return inner;
+  if (t === 'B' || t === 'STRONG') return marks.b + inner + marks.b;
+  if (t === 'I' || t === 'EM') return marks.i + inner + marks.i;
+  if (t === 'U') return marks.u + inner + marks.u;
+  if (t === 'BR') return '\n';
+  return inner;
+}).join('');
+const plainOf = html => { const d = document.createElement('div'); d.innerHTML = html; return d.textContent; };
+const markOf = (html, marks) => { const d = document.createElement('div'); d.innerHTML = html; return inlineMark(d, marks); };
+
+function toFountain(cfg, entries) {
+  const m = cfg.meta;
+  const fm = { b: '**', i: '*', u: '_' };
+  const out = [`Title: ${m.title || 'Untitled'}`];
+  if (m.author) out.push('Credit: Written by', `Author: ${m.author}`);
+  if (m.source) out.push(`Source: ${m.source}`);
+  if (m.draft) out.push(`Draft date: ${m.draft}`);
+  if (m.contact) out.push('Contact:', ...m.contact.split('\n').filter(Boolean).map(l => `    ${l}`));
+  out.push('');
+  for (const e of entries) {
+    if (e.kind !== 'doc') continue;
+    for (const b of scriptBlocks(e.html, 'screenplay')) {
+      const txt = markOf(b.html, fm).trim();
+      if (!txt && b.el !== 'break') continue;
+      switch (b.el) {
+        case 'sp-scene': { const t = txt.toUpperCase(); out.push('', /^(INT|EXT|EST|I\/E|INT\.?\/EXT)[.\s]/.test(t) ? t : `.${t}`); break; }
+        case 'sp-char': { const t = txt.toUpperCase(); out.push('', /[A-Z]/.test(t) ? t : `@${t}`); break; }
+        case 'sp-paren': out.push(txt.startsWith('(') ? txt : `(${txt})`); break;
+        case 'sp-dial': out.push(txt); break;
+        case 'sp-trans': { const t = txt.toUpperCase(); out.push('', /TO:$/.test(t) ? t : `> ${t}`); break; }
+        case 'break': break;
+        default: out.push('', /^(INT|EXT|EST)[.\s]/i.test(txt) || /^[A-Z\s]+$/.test(txt) ? `!${txt}` : txt);
+      }
+    }
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+}
+
+function toFdx(cfg, entries) {
+  const m = cfg.meta;
+  const types = { 'sp-scene': 'Scene Heading', 'sp-action': 'Action', 'sp-char': 'Character', 'sp-paren': 'Parenthetical', 'sp-dial': 'Dialogue', 'sp-trans': 'Transition' };
+  const runs = (html, upper) => {
+    const d = document.createElement('div');
+    d.innerHTML = html;
+    const parts = [];
+    const walk = (node, st) => {
+      for (const c of node.childNodes) {
+        if (c.nodeType === 3) { if (c.data) parts.push({ t: upper ? c.data.toUpperCase() : c.data, st: [...st] }); continue; }
+        if (c.nodeType !== 1) continue;
+        const n = new Set(st);
+        if (c.tagName === 'B' || c.tagName === 'STRONG') n.add('Bold');
+        if (c.tagName === 'I' || c.tagName === 'EM') n.add('Italic');
+        if (c.tagName === 'U') n.add('Underline');
+        walk(c, n);
+      }
+    };
+    walk(d, new Set());
+    return parts.map(p => `<Text${p.st.length ? ` Style="${p.st.join('+')}"` : ''}>${xml(p.t)}</Text>`).join('') || '<Text></Text>';
+  };
+  const paras = [];
+  for (const e of entries) {
+    if (e.kind !== 'doc') continue;
+    for (const b of scriptBlocks(e.html, 'screenplay')) {
+      if (b.el === 'break' || (!b.text.trim())) continue;
+      const type = types[b.el] || 'Action';
+      paras.push(`<Paragraph Type="${type}">${runs(b.html, type === 'Scene Heading' || type === 'Character' || type === 'Transition')}</Paragraph>`);
+    }
+  }
+  const tp = [`<Paragraph Alignment="Center" Type="Text"><Text>${xml((m.title || 'Untitled').toUpperCase())}</Text></Paragraph>`];
+  if (m.author) tp.push('<Paragraph Alignment="Center" Type="Text"><Text></Text></Paragraph>', '<Paragraph Alignment="Center" Type="Text"><Text>Written by</Text></Paragraph>', `<Paragraph Alignment="Center" Type="Text"><Text>${xml(m.author)}</Text></Paragraph>`);
+  if (m.source) tp.push(`<Paragraph Alignment="Center" Type="Text"><Text>${xml(m.source)}</Text></Paragraph>`);
+  for (const l of (m.contact || '').split('\n').filter(Boolean)) tp.push(`<Paragraph Alignment="Left" Type="Text"><Text>${xml(l)}</Text></Paragraph>`);
+  return `<?xml version="1.0" encoding="UTF-8" standalone="no" ?>
+<FinalDraft DocumentType="Script" Template="No" Version="5">
+<Content>
+${paras.join('\n')}
+</Content>
+<TitlePage><Content>
+${tp.join('\n')}
+</Content></TitlePage>
+</FinalDraft>
+`;
+}
+
+function scriptText(cfg, entries, kind, md = false) {
+  const m = cfg.meta;
+  const out = [md ? `# ${m.title || 'Untitled'}` : (m.title || 'Untitled').toUpperCase()];
+  if (m.author) out.push(md ? `*by ${m.author}*` : `by ${m.author}`);
+  out.push('');
+  const marks = md ? { b: '**', i: '*', u: '_' } : { b: '', i: '', u: '' };
+  for (const e of entries) {
+    if (e.kind === 'folder') { if (e.depth === 0) out.push('', md ? `## ${e.title}` : e.title.toUpperCase(), ''); continue; }
+    const blocks = scriptBlocks(e.html, kind);
+    if (kind === 'songs') {
+      out.push('', md ? `### ${e.title}` : e.title, '');
+      for (const b of blocks) {
+        if (b.el === 'so-sec' || b.el === 'heading') out.push(md ? `*[${b.text.trim()}]*` : `[${b.text.trim()}]`);
+        else out.push(markOf(b.html, marks).trim() + (md ? '  ' : ''));
+      }
+      out.push('');
+    } else {
+      for (let i = 0; i < blocks.length; i++) {
+        const b = blocks[i];
+        const txt = markOf(b.html, marks).trim();
+        if (b.el === 'pl-char') {
+          const next = blocks[i + 1];
+          const speech = next && next.el === 'pl-dial' ? markOf(next.html, marks).trim() : '';
+          if (speech) i++;
+          out.push(`${b.text.trim().toUpperCase()}\t${speech}`);
+        } else if (b.el === 'pl-dir') out.push(`\t(${txt})`);
+        else if (b.el === 'pl-scene' || b.el === 'heading') out.push('', txt.toUpperCase(), '');
+        else if (txt) out.push(`\t${txt}`);
+      }
+    }
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+}
+
+// Word export for plays (British hanging-indent layout) and songs.
+async function scriptDocx(cfg, L, entries) {
+  const JSZip = await jszip();
+  const { P, o } = L;
+  const m = cfg.meta;
+  const font = L.font.docx;
+  const sz = Math.round(o.size * 2);
+  const col = 2016; // 1.4 inches: the name column in a British-layout play
+  const body = [];
+  const brk = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+  const R = (html, f = {}) => runsOf((() => { const d = document.createElement('div'); d.innerHTML = html; return d; })(), f);
+  if (o.titlePage) {
+    body.push(P_('TitleLine', T_(m.title || 'Untitled', `<w:b/><w:sz w:val="${sz * 2}"/>`), '<w:spacing w:before="3600" w:after="480"/>'));
+    if (m.author) body.push(P_('TitleLine', T_(P.kind === 'play' ? `by ${m.author}` : m.author)));
+    for (const l of (m.contact || '').split('\n').filter(Boolean)) body.push(P_('Normal', T_(l), body.length === 2 ? '<w:spacing w:before="4800"/>' : ''));
+    body.push(brk);
+  }
+  if (P.kind === 'play' && o.cast) {
+    const chars = store.children(state.projectId).find(c => c.role === 'characters');
+    const cast = chars ? store.descendants(chars.id).filter(c => c.type !== 'folder' && !c.trashed) : [];
+    if (cast.length) {
+      body.push(P_('ActHead', T_('CHARACTERS')));
+      for (const c of cast) body.push(P_('Speech', `<w:r><w:rPr><w:b/><w:caps/></w:rPr><w:t xml:space="preserve">${xml(c.title)}</w:t></w:r><w:r><w:tab/></w:r>${T_(c.synopsis || '')}`));
+      body.push(brk);
+    }
+  }
+  let first = true;
+  for (const e of entries) {
+    if (e.kind === 'folder') {
+      if (e.depth === 0) { body.push(P_('ActHead', T_(e.title), first ? '' : '<w:pageBreakBefore/>')); first = false; }
+      continue;
+    }
+    const blocks = scriptBlocks(e.html, P.kind);
+    if (P.kind === 'play') {
+      if (o.sceneTitles) body.push(P_('SceneHead', T_(e.title)));
+      for (let i = 0; i < blocks.length; i++) {
+        const b = blocks[i];
+        if (b.el === 'pl-char') {
+          const next = blocks[i + 1];
+          const speech = next && (next.el === 'pl-dial' || !next.el.startsWith('pl-')) ? (i++, R(next.html)) : '';
+          body.push(P_('Speech', `<w:r><w:rPr><w:b/><w:caps/></w:rPr><w:t xml:space="preserve">${xml(b.text.trim())}</w:t></w:r><w:r><w:tab/></w:r>${speech}`));
+        } else if (b.el === 'pl-scene' || b.el === 'heading') body.push(P_('SceneHead', R(b.html)));
+        else if (b.el === 'pl-dir') body.push(P_('Direction', R(b.html, { i: true })));
+        else if (b.el !== 'break' && b.text.trim()) body.push(P_('Continued', R(b.html)));
+      }
+    } else {
+      body.push(P_('SongTitle', T_(e.title), first ? '' : '<w:pageBreakBefore/>'));
+      for (const b of blocks) {
+        if (b.el === 'so-sec' || b.el === 'heading') { if (o.sections) body.push(P_('SongSection', R(b.html))); }
+        else if (!b.text.trim()) body.push(P_('Lyric', ''));
+        else body.push(P_('Lyric', R(b.html)));
+      }
+    }
+    first = false;
+  }
+  const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+  const st = (id, name, ppr, rpr = '') => `<w:style w:type="paragraph" w:customStyle="1" w:styleId="${id}"><w:name w:val="${name}"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr>${ppr}</w:pPr>${rpr ? `<w:rPr>${rpr}</w:rPr>` : ''}</w:style>`;
+  const line = Math.round(240 * o.leading);
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles ${NS}>
+    <w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:cs="${font}"/><w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/><w:lang w:val="en-GB"/></w:rPr></w:rPrDefault>
+    <w:pPrDefault><w:pPr><w:spacing w:before="0" w:after="0" w:line="${line}" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>
+    <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>
+    ${st('TitleLine', 'Title Line', '<w:jc w:val="center"/>')}
+    ${st('ActHead', 'Act Heading', '<w:keepNext/><w:jc w:val="center"/><w:spacing w:before="240" w:after="360"/><w:outlineLvl w:val="0"/>', '<w:b/><w:caps/>')}
+    ${st('SceneHead', 'Scene Heading', '<w:keepNext/><w:jc w:val="center"/><w:spacing w:before="360" w:after="120"/><w:outlineLvl w:val="1"/>', '<w:b/><w:caps/>')}
+    ${st('Speech', 'Speech', `<w:tabs><w:tab w:val="left" w:pos="${col}"/></w:tabs><w:ind w:left="${col}" w:hanging="${col}"/><w:spacing w:before="160"/>`)}
+    ${st('Continued', 'Speech Continued', `<w:ind w:left="${col}"/><w:spacing w:before="80"/>`)}
+    ${st('Direction', 'Stage Direction', `<w:ind w:left="${col}"/><w:spacing w:before="160"/>`, '<w:i/>')}
+    ${st('SongTitle', 'Song Title', '<w:keepNext/><w:spacing w:after="360"/><w:outlineLvl w:val="0"/>', `<w:b/><w:sz w:val="${Math.round(sz * 1.4)}"/>`)}
+    ${st('SongSection', 'Song Section', '<w:keepNext/><w:spacing w:before="200" w:after="40"/>', '<w:i/><w:smallCaps/>')}
+    ${st('Lyric', 'Lyric Line', '')}
+  </w:styles>`;
+  const footer = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ${NS}><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:ftr>`;
+  const T = 1440;
+  const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${NS}><w:body>${body.join('')}<w:sectPr><w:footerReference w:type="default" r:id="rId3"/><w:pgSz w:w="${Math.round(L.w * T)}" w:h="${Math.round(L.h * T)}"/><w:pgMar w:top="${Math.round(L.m.top * T)}" w:right="${Math.round(L.m.outside * T)}" w:bottom="${Math.round(L.m.bottom * T)}" w:left="${Math.round(L.m.inside * T)}" w:header="720" w:footer="560" w:gutter="0"/>${o.titlePage ? '<w:titlePg/>' : ''}</w:sectPr></w:body></w:document>`;
+  const zip = new JSZip();
+  zip.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>');
+  zip.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+  zip.file('word/_rels/document.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/></Relationships>');
+  zip.file('word/document.xml', doc);
+  zip.file('word/styles.xml', styles);
+  zip.file('word/footer1.xml', footer);
+  return zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+}
+
+async function exportScript(kind, cfg, L, entries) {
+  if (kind === 'fountain') return new Blob([toFountain(cfg, entries)], { type: 'text/plain' });
+  if (kind === 'fdx') return new Blob([toFdx(cfg, entries)], { type: 'application/xml' });
+  if (kind === 'docx') return scriptDocx(cfg, L, entries);
+  if (kind === 'md') return new Blob([scriptText(cfg, entries, L.P.kind, true)], { type: 'text/markdown' });
+  return new Blob([scriptText(cfg, entries, L.P.kind)], { type: 'text/plain' });
+}
+
 // ------------------------------------------------------------------ UI
 let state = null;
 
@@ -479,8 +898,10 @@ export function openCompile(rootId, deps) {
     ...(saved.meta || {}),
   };
   if (!saved.meta) meta.title = project.title;
-  const preset = saved.preset && PRESETS[saved.preset] ? saved.preset : 'manuscript';
-  state = { rootId, projectId: project.id, deps, cfg: { preset, meta, optsBy: saved.optsBy || {} }, gen: 0, pages: null, L: null, words: 0, zoom: +(localStorage.getItem('carver.cmpzoom') || 0) };
+  const kind = project.kind && SCRIPT_KINDS.includes(project.kind) ? project.kind : 'fiction';
+  const allowed = presetsFor(kind).map(([k]) => k);
+  const preset = saved.preset && allowed.includes(saved.preset) ? saved.preset : allowed[0];
+  state = { rootId, projectId: project.id, kind, deps, cfg: { preset, meta, optsBy: saved.optsBy || {} }, gen: 0, pages: null, L: null, words: 0, zoom: +(localStorage.getItem('carver.cmpzoom') || 0) };
   ensureFonts();
 
   let el = document.getElementById('compile');
@@ -500,7 +921,8 @@ function opts() {
   const P = PRESETS[cfg.preset];
   const base = {
     trim: P.trim, font: P.font, size: P.size, leading: P.leading, sceneBreak: P.sceneBreak, heading: P.heading,
-    recto: true, titlePage: true, copyrightPage: P.kind !== 'ebook' || true, end: true, shortStory: false, inside: 0,
+    recto: true, titlePage: P.kind === 'songs' && cfg.preset === 'lyrics' ? false : true, copyrightPage: true, end: true, shortStory: false, inside: 0,
+    cast: true, contents: cfg.preset === 'chapbook', sections: cfg.preset !== 'chapbook', sceneTitles: false,
   };
   return { ...base, ...(cfg.optsBy[cfg.preset] || {}) };
 }
@@ -549,7 +971,7 @@ function renderShell(el) {
   <div class="cmp-main show-preview">
     <form class="cmp-side" autocomplete="off" onsubmit="return false">
       <h3>Format</h3>
-      <div class="cmp-presets">${Object.entries(PRESETS).map(([k, p]) => `
+      <div class="cmp-presets">${presetsFor(state.kind).map(([k, p]) => `
         <label class="cmp-preset ${k === cfg.preset ? 'on' : ''}"><input type="radio" name="preset" value="${k}" ${k === cfg.preset ? 'checked' : ''}>
           <b>${esc(p.label)}</b><small>${esc(p.blurb)}</small></label>`).join('')}</div>
 
@@ -564,6 +986,7 @@ function renderShell(el) {
         </div>
       </div>` : ''}
 
+      ${SCRIPT_KINDS.includes(P.kind) ? scriptFields(P, o, meta, sel) : `
       <h3>Book details</h3>
       <label class="field"><span>Title</span><input name="m.title" value="${esc(meta.title)}"></label>
       ${!isMs ? `<label class="field"><span>Subtitle</span><input name="m.subtitle" value="${esc(meta.subtitle)}" placeholder="Optional"></label>` : ''}
@@ -596,6 +1019,7 @@ function renderShell(el) {
         <label class="check"><input type="checkbox" name="o.titlePage" ${o.titlePage ? 'checked' : ''}> Title page</label>
         <label class="check"><input type="checkbox" name="o.copyrightPage" ${o.copyrightPage ? 'checked' : ''}> Copyright page</label>` : ''}
       ${isBook && P.mirror ? `<label class="check"><input type="checkbox" name="o.recto" ${o.recto ? 'checked' : ''}> Start chapters on a right-hand page</label>` : ''}
+      `}
 
       <h3>Contents</h3>
       <p class="muted tiny">Untick anything to leave it out. This is the same as “Include in compile” in the inspector.</p>
@@ -670,11 +1094,20 @@ async function relayout() {
   try { await document.fonts.load(`${cfg.opts.size}pt "${L.font.load}"`); await document.fonts.load(`italic ${cfg.opts.size}pt "${L.font.load}"`); } catch { /* fallback font */ }
   if (isStale()) return;
   let pages, words, note = '';
+  const entries = SCRIPT_KINDS.includes(L.P.kind) ? gatherEntries(state.rootId) : null;
+  state.entries = entries;
+  let pageOf = null;
   for (let pass = 0; pass < 3; pass++) {
-    const built = buildFlow(cfg, L, chapters);
+    const built = entries ? buildScriptFlow(cfg, L, entries, pageOf) : buildFlow(cfg, L, chapters);
     words = built.words;
     pages = await paginate(cfg, L, built.flow, isStale);
     if (!pages) return;
+    // A chapbook's contents page lists page numbers: lay out once to find them, then again with them filled in.
+    if (entries && L.P.kind === 'songs' && cfg.opts.contents && !pageOf) {
+      pageOf = {};
+      pages.forEach((pg, i) => { for (const m of pg.html.matchAll(/data-song="(\d+)"/g)) pageOf[m[1]] ??= i + 1; });
+      continue;
+    }
     if (!L.P.kdpGutter) break;
     const need = kdpGutter(pages.length);
     if (L.m.inside + 1e-6 >= need) { note = ` · inside margin ${L.m.inside}″ (KDP minimum for ${pages.length} pages is ${need}″)`; break; }
@@ -733,7 +1166,8 @@ async function doExport(kind) {
       return;
     }
     let blob;
-    if (kind === 'docx') blob = await buildDocx(cfg, L, chapters, state.words);
+    if (SCRIPT_KINDS.includes(L.P.kind)) blob = await exportScript(kind, cfg, L, state.entries);
+    else if (kind === 'docx') blob = await buildDocx(cfg, L, chapters, state.words);
     else if (kind === 'epub') blob = await buildEpub(cfg, chapters);
     else if (kind === 'md') blob = new Blob([toMarkdown(cfg, chapters)], { type: 'text/markdown' });
     else blob = new Blob([toText(cfg, chapters)], { type: 'text/plain' });

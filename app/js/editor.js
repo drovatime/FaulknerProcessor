@@ -1,5 +1,6 @@
 // The writing surface: a contenteditable "sheet of paper" with typewriter niceties.
 import * as store from './store.js';
+import { attachMode, isModeClass, fountainToHtml } from './modes.js';
 
 const ALLOWED = new Set(['P', 'BR', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'H1', 'H2', 'H3', 'BLOCKQUOTE', 'HR', 'UL', 'OL', 'LI', 'DIV', 'SPAN']);
 
@@ -15,7 +16,10 @@ export function sanitize(html) {
           child.replaceWith(...child.childNodes);
           continue;
         }
+        // Keep only script/song element classes (sp-*, pl-*, so-*); drop every other attribute.
+        const keep = child.tagName === 'P' ? [...child.classList].filter(isModeClass) : [];
         for (const a of [...child.attributes]) child.removeAttribute(a.name);
+        if (keep.length) child.className = keep.join(' ');
         walk(child);
       } else if (child.nodeType !== 3) {
         child.remove();
@@ -44,30 +48,35 @@ function charBeforeCaret() {
   return '';
 }
 
-export function mountEditor(page, item, { settings, onKey, onWords }) {
+export function mountEditor(page, item, { settings, onKey, onWords, mode = null, names, onElement }) {
   let saveTimer = null;
   let baseWords = store.wordsOf(item);
   // What's on the page counts as an edit only once the writer changes it. Loading a scene
-  // tidies its markup (stray inline styles, bare lines); that tidy-up must never be saved
-  // as a change, or an idle device would push it back and collide with real typing elsewhere.
+  // tidies its markup (stray inline styles, bare lines, syllable counts); that tidy-up must never
+  // be saved as a change, or an idle device would push it back and collide with real typing elsewhere.
+  // So edits are measured on the cleaned-up text, against how it looked right after loading.
   const current = () => { const h = page.innerHTML; return h === '<p><br></p>' || h === '<br>' ? '' : h; };
+  const cleaned = () => (page.textContent.trim() || page.querySelector('hr') ? sanitize(current()) : '');
   let loaded = item.content || '';
+  const modeApi = mode ? attachMode(page, mode, { names, changed: () => onInput(), onKey: k => onKey?.(k) }) : null;
 
   page.innerHTML = sanitize(item.content) || '<p><br></p>';
   page.contentEditable = 'true';
   normalize();
-  let lastSaved = current();
+  modeApi?.normalizeBlocks();
+  modeApi?.decorate();
+  let baseline = cleaned();
   page.spellcheck = true;
   try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch { /* old browsers */ }
 
   function save() {
     clearTimeout(saveTimer);
     saveTimer = null;
-    const html = current();
-    if (html === lastSaved) return;
-    lastSaved = html;
-    loaded = sanitize(html);
-    store.update(item.id, { content: loaded }, { quiet: true });
+    const html = cleaned();
+    if (html === baseline) return;
+    baseline = html;
+    loaded = html;
+    store.update(item.id, { content: html }, { quiet: true });
     const now = store.wordsOf(store.get(item.id));
     onWords?.(now - baseWords, now);
     baseWords = now;
@@ -98,6 +107,7 @@ export function mountEditor(page, item, { settings, onKey, onWords }) {
 
   function onBeforeInput(e) {
     const s = settings();
+    if (modeApi && (e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') && modeApi.enter(e)) return;
     let kind = null;
     switch (e.inputType) {
       case 'insertParagraph': case 'insertLineBreak': kind = 'enter'; break;
@@ -219,7 +229,10 @@ export function mountEditor(page, item, { settings, onKey, onWords }) {
   }
 
   function onInput(e) {
-    if (!e || !e.isComposing) normalize();
+    if (!e || !e.isComposing) {
+      normalize();
+      if (modeApi) { modeApi.normalizeBlocks(); modeApi.afterInput(); onElement?.(modeApi.current()); }
+    }
     scheduleSave();
     requestAnimationFrame(typewriterScroll);
   }
@@ -229,10 +242,13 @@ export function mountEditor(page, item, { settings, onKey, onWords }) {
     if (text == null) return;
     e.preventDefault();
     if (!/\n/.test(text)) document.execCommand('insertText', false, text);
+    else if (mode === 'screenplay') document.execCommand('insertHTML', false, fountainToHtml(text));
+    else if (mode === 'songs') document.execCommand('insertHTML', false, text.replace(/\r\n?/g, '\n').split('\n').map(l => `<p class="so-line">${escapeHtml(l) || '<br>'}</p>`).join(''));
     else document.execCommand('insertHTML', false, textToHtml(text));
   }
 
   function onKeydown(e) {
+    if (modeApi && modeApi.keydown(e)) return;
     if (e.key === 'Tab') {
       e.preventDefault();
       document.execCommand('insertText', false, ' ');
@@ -246,6 +262,8 @@ export function mountEditor(page, item, { settings, onKey, onWords }) {
   page.addEventListener('click', () => requestAnimationFrame(typewriterScroll));
   page.addEventListener('focus', onFocus);
   page.addEventListener('blur', save);
+  const onSel = () => { if (modeApi && page.contains(getSelection().anchorNode)) onElement?.(modeApi.current()); };
+  if (modeApi) document.addEventListener('selectionchange', onSel);
 
   return {
     flush: save,
@@ -254,8 +272,10 @@ export function mountEditor(page, item, { settings, onKey, onWords }) {
       if (saveTimer) return; // user is typing; their version will be saved & synced
       page.innerHTML = sanitize(next.content) || '<p><br></p>';
       normalize();
+      modeApi?.normalizeBlocks();
+      modeApi?.decorate();
       loaded = next.content || '';
-      lastSaved = current();
+      baseline = cleaned();
       baseWords = store.wordsOf(next);
     },
     destroy() {
@@ -265,7 +285,10 @@ export function mountEditor(page, item, { settings, onKey, onWords }) {
       page.removeEventListener('paste', onPaste);
       page.removeEventListener('keydown', onKeydown);
       page.removeEventListener('blur', save);
+      document.removeEventListener('selectionchange', onSel);
+      modeApi?.destroy();
     },
+    mode: modeApi,
     command(cmd) {
       page.focus();
       switch (cmd) {
