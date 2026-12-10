@@ -12,7 +12,7 @@ import * as files from './files.js';
 import { pdfjs } from './vendor.js';
 
 // ---------------------------------------------------------------- settings
-const APP_VERSION = '2026.11.18-b';
+const APP_VERSION = '2026.12.10-a';
 const SETTINGS_KEY = 'faulkner.settings';
 const DEFAULTS = {
   theme: 'auto', font: 'courier', fontSize: 19, width: 680,
@@ -1079,7 +1079,7 @@ const syncHooks = {
   },
 };
 let syncTimer = null;
-function runSync() { clearTimeout(syncTimer); return sync.sync(syncHooks); }
+function runSync() { clearTimeout(syncTimer); if (paused) return Promise.resolve(null); return sync.sync(syncHooks); }
 function scheduleSync(ms = 4000) {
   if (!sync.isConfigured()) return;
   clearTimeout(syncTimer);
@@ -1230,11 +1230,50 @@ addEventListener('online', () => runSync());
 setInterval(() => { if (!document.hidden) runSync(); }, 60000);
 setInterval(() => { if (!document.hidden && scene && settings.sceneTime === 'auto') scene.setOptions({}); }, 5 * 60000);
 
+// ---------------------------------------------------------------- one window at a time
+// Windows of Carver on the same device share storage. If two edit at once they can overwrite
+// each other, so the newest window takes over and older ones save their work and step aside.
+const WINDOW_ID = store.uid();
+const windows = 'BroadcastChannel' in window ? new BroadcastChannel('carver-windows') : null;
+let paused = false;
+async function stepAside() {
+  if (paused) return;
+  paused = true;
+  editor?.flush();
+  await store.flush();
+  radio.stop();
+  scene?.pause();
+  const el = document.createElement('div');
+  el.id = 'elsewhere';
+  el.innerHTML = `<div class="elsewhere-card">
+    <h2 class="pixel">Carver is open in another window</h2>
+    <p>To keep your writing safe, only one window on this device edits at a time. Everything you wrote here is saved.</p>
+    <button class="btn big" type="button">Use Carver here</button></div>`;
+  el.querySelector('button').onclick = () => location.reload();
+  document.body.appendChild(el);
+}
+windows?.addEventListener('message', async e => {
+  if (e.data?.type !== 'claim' || e.data.id === WINDOW_ID) return;
+  await stepAside();
+  windows.postMessage({ type: 'released', id: WINDOW_ID });
+});
+function claimWindow() {
+  if (!windows) return Promise.resolve();
+  return new Promise(resolve => {
+    const done = () => { windows.removeEventListener('message', onMsg); resolve(); };
+    const onMsg = e => { if (e.data?.type === 'released') { clearTimeout(t); done(); } };
+    const t = setTimeout(done, 250); // nobody else open
+    windows.addEventListener('message', onMsg);
+    windows.postMessage({ type: 'claim', id: WINDOW_ID });
+  });
+}
+
 // ---------------------------------------------------------------- boot
 async function boot() {
   hydrateIcons();
   if (localStorage.getItem('faulkner.insp') === 'hidden') app.classList.add('insp-hidden');
   try { await navigator.storage?.persist?.(); } catch { /* best effort */ }
+  await claimWindow(); // let any other open window save before we read
   await store.load();
   applySettings();
   renderAll();

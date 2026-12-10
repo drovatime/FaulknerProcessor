@@ -2,7 +2,8 @@
 // Item shape (synced fields):
 //   id, type ('project'|'folder'|'doc'|'note'), parentId, order, title, content (html),
 //   synopsis, status, label, target, notes, role, trashed, snapshots[], createdAt, updatedAt
-// Local-only fields start with "_":  _sha (remote blob sha at last sync), _dirty, _rev, _deleted (tombstone)
+// Local-only fields start with "_":  _sha (remote blob sha at last sync), _dirty, _rev, _deleted (tombstone),
+//   _base (the item exactly as it was at the last sync, used to merge edits from two devices)
 import { db } from './db.js';
 
 const items = new Map();
@@ -257,17 +258,26 @@ export function serialize(it) {
 
 // Replace local item with a remote version (no dirty flag).
 export function applyRemote(data, sha) {
-  items.set(data.id, { ...data, _sha: sha, _dirty: false, _rev: 0 });
+  items.set(data.id, { ...data, _sha: sha, _dirty: false, _rev: 0, _base: data });
   persist(data.id);
 }
+// Replace local fields with a merge of local and remote edits; stays dirty so the merge is pushed.
+export function applyMerged(id, merged, sha, base) {
+  const it = items.get(id);
+  if (!it) return;
+  for (const k of Object.keys(it)) if (!k.startsWith('_')) delete it[k];
+  Object.assign(it, merged, { _sha: sha, _base: base, _dirty: true, _rev: (it._rev || 0) + 1 });
+  persist(id);
+}
 export function removeLocal(id) { items.delete(id); persist(id); }
-export function markSynced(id, sha, rev) {
+export function markSynced(id, sha, rev, data) {
   const it = items.get(id);
   if (!it) return;
   if (it._deleted) {
     if (it._rev === rev) items.delete(id);
   } else {
     it._sha = sha;
+    if (data) it._base = data;
     if (it._rev === rev) it._dirty = false;
   }
   persist(id);
@@ -277,7 +287,7 @@ export function forgetSync() {
   // Used when switching repositories: everything becomes "new" again.
   for (const [id, it] of items) {
     if (it._deleted) { items.delete(id); persist(id); continue; }
-    it._sha = null; it._dirty = true; persist(id);
+    it._sha = null; it._dirty = true; delete it._base; persist(id);
   }
 }
 export const dirtyItems = () => rawItems().filter(i => i._dirty);

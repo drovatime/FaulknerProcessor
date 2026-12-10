@@ -679,3 +679,9 @@ dialog.newproj .ask-body { max-height: min(86dvh, 900px); overflow-y: auto; padd
   .newproj .check { margin: 5px 0; }
   .newproj .check em { font-size: 11px; }
 }
+
+/* Another window has taken over */
+#elsewhere { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 16px; background: rgba(10, 18, 20, .72); }
+.elsewhere-card { max-width: 420px; padding: 22px 24px; background: var(--paper); color: var(--ink); border: 2px solid var(--ink); box-shadow: 8px 8px 0 var(--shadow); }
+.elsewhere-card h2 { margin: 0 0 8px; font-size: 26px; font-weight: normal; color: var(--accent); }
+.elsewhere-card p { margin: 0 0 16px; font-size: 15px; color: var(--muted); }

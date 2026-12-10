@@ -46,23 +46,28 @@ function charBeforeCaret() {
 
 export function mountEditor(page, item, { settings, onKey, onWords }) {
   let saveTimer = null;
-  let lastSaved = item.content || '';
   let baseWords = store.wordsOf(item);
+  // What's on the page counts as an edit only once the writer changes it. Loading a scene
+  // tidies its markup (stray inline styles, bare lines); that tidy-up must never be saved
+  // as a change, or an idle device would push it back and collide with real typing elsewhere.
+  const current = () => { const h = page.innerHTML; return h === '<p><br></p>' || h === '<br>' ? '' : h; };
+  let loaded = item.content || '';
 
   page.innerHTML = sanitize(item.content) || '<p><br></p>';
   page.contentEditable = 'true';
   normalize();
+  let lastSaved = current();
   page.spellcheck = true;
   try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch { /* old browsers */ }
 
   function save() {
     clearTimeout(saveTimer);
     saveTimer = null;
-    let html = page.innerHTML;
-    if (html === '<p><br></p>' || html === '<br>') html = '';
+    const html = current();
     if (html === lastSaved) return;
     lastSaved = html;
-    store.update(item.id, { content: html }, { quiet: true });
+    loaded = sanitize(html);
+    store.update(item.id, { content: loaded }, { quiet: true });
     const now = store.wordsOf(store.get(item.id));
     onWords?.(now - baseWords, now);
     baseWords = now;
@@ -245,11 +250,12 @@ export function mountEditor(page, item, { settings, onKey, onWords }) {
   return {
     flush: save,
     reload(next) {
-      if ((next.content || '') === lastSaved) return;
+      if ((next.content || '') === loaded) return;
       if (saveTimer) return; // user is typing; their version will be saved & synced
       page.innerHTML = sanitize(next.content) || '<p><br></p>';
       normalize();
-      lastSaved = next.content || '';
+      loaded = next.content || '';
+      lastSaved = current();
       baseWords = store.wordsOf(next);
     },
     destroy() {

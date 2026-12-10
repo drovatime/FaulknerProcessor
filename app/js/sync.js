@@ -97,6 +97,32 @@ function decodeBase64(b64) {
 }
 
 const pathFor = id => `items/${id}.json`;
+
+const strip = o => { const { updatedAt, ...rest } = o || {}; return rest; };
+const eq = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+const same = (a, b) => eq(strip(a), strip(b));
+// Three-way merge of one item. A field changed on only one side takes that side's value.
+// A field changed differently on both sides: the newer edit wins, except the text itself,
+// which is reported as a clash so neither version is lost.
+function merge3(mine, theirs, base) {
+  const merged = {};
+  let clash = false;
+  const mineNewer = (mine.updatedAt || 0) >= (theirs.updatedAt || 0);
+  for (const k of new Set([...Object.keys(mine), ...Object.keys(theirs)])) {
+    if (k === 'updatedAt') continue;
+    const l = mine[k], r = theirs[k], b = base ? base[k] : undefined;
+    if (eq(l, r)) merged[k] = l;
+    else if (base && eq(l, b)) merged[k] = r;
+    else if (base && eq(r, b)) merged[k] = l;
+    else {
+      if (k === 'content') clash = true;
+      merged[k] = mineNewer ? l : r;
+    }
+    if (merged[k] === undefined) delete merged[k];
+  }
+  merged.updatedAt = Math.max(mine.updatedAt || 0, theirs.updatedAt || 0);
+  return { merged, clash };
+}
 const idFromPath = p => { const m = /^items\/(.+)\.json$/.exec(p); return m ? m[1] : null; };
 const stringify = data => JSON.stringify(data, null, 1) + '\n';
 
@@ -174,17 +200,21 @@ async function syncOnce(cfg, hooks) {
         if (!local) { store.applyRemote(data, sha); pulled++; return; }
         if (local._deleted) { store.setSha(id, sha); return; } // our delete wins
         if (!local._dirty) { store.applyRemote(data, sha); pulled++; return; }
-        // Both sides changed.
+        // Both sides changed since the last sync: merge field by field against that shared version.
         const mine = store.serialize(local);
-        if (JSON.stringify(mine) === JSON.stringify(data)) { store.markSynced(id, sha, local._rev); return; }
-        const mineNewer = (local.updatedAt || 0) >= (data.updatedAt || 0);
-        const loser = mineNewer ? data : mine;
-        if (!mineNewer) store.applyRemote(data, sha); else store.setSha(id, sha);
-        if (loser.type !== 'project' && loser.type !== 'folder' && (loser.content || '') !== ((mineNewer ? mine : data).content || '')) {
-          const { id: _drop, ...rest } = loser;
-          store.create({ ...rest, order: (loser.order || 0) + 0.001, title: `${loser.title} (conflict copy)` });
-          conflicts.push(loser.title);
+        if (same(mine, data)) { store.markSynced(id, sha, local._rev, data); return; }
+        const { merged, clash } = merge3(mine, data, local._base);
+        if (clash) {
+          // Both devices changed the text itself: keep the newer text, save the other as a copy.
+          const mineNewer = (local.updatedAt || 0) >= (data.updatedAt || 0);
+          merged.content = mineNewer ? mine.content : data.content;
+          const other = mineNewer ? data : mine;
+          const { id: _drop, ...rest } = merged;
+          store.create({ ...rest, content: other.content, snapshots: [], order: (merged.order || 0) + 0.001, title: `${merged.title} (conflict copy)` });
+          conflicts.push(merged.title);
         }
+        if (same(merged, data)) store.applyRemote(data, sha);
+        else store.applyMerged(id, merged, sha, data);
         pulled++;
       });
     }
@@ -209,9 +239,10 @@ async function syncOnce(cfg, hooks) {
         if (remote.has(it.id)) entries.push({ path: pathFor(it.id), mode: '100644', type: 'blob', sha: null });
         results.push({ id: it.id, sha: null, rev: it._rev });
       } else {
-        const text = stringify(store.serialize(it));
+        const data = store.serialize(it);
+        const text = stringify(data);
         entries.push({ path: pathFor(it.id), mode: '100644', type: 'blob', content: text });
-        results.push({ id: it.id, sha: await blobSha(text), rev: it._rev });
+        results.push({ id: it.id, sha: await blobSha(text), rev: it._rev, data });
       }
     }
     // Attachments: upload new ones, drop ones nothing points to any more.
@@ -245,7 +276,7 @@ async function syncOnce(cfg, hooks) {
     } else {
       await db.setMeta('lastHead', head);
     }
-    for (const r of results) store.markSynced(r.id, r.sha, r.rev);
+    for (const r of results) store.markSynced(r.id, r.sha, r.rev, r.data);
     pushed = results.length;
   } else {
     await db.setMeta('lastHead', head);

@@ -343,7 +343,7 @@ check(gh.trees.get(gh.commits.get(gh.ref).tree).some(e => e.path === `files/${co
 
 // ---- Overcast + orca pod + cabin radio
 await A.evaluate(() => { localStorage.setItem('faulkner.settings', JSON.stringify({ sceneTime: 'day', weather: 'overcast', sounds: false, orcas: true })); });
-await A.reload(); await A.waitForSelector('#app');
+await A.reload(); await A.waitForFunction(() => window.carver?.scene());
 await A.evaluate(() => window.carver.scene().setClock(21.5));
 await A.click('#btn-radio');
 await A.click('.radio-panel [data-st=harbor]');
@@ -390,6 +390,56 @@ check(await A.locator('.doc-title').count() === 0, 'writing page has no title he
 await A.fill('#inspector [data-f=title]', 'The Dock at Dawn');
 await A.waitForTimeout(500);
 check(await A.locator('#tree .row.sel .title').textContent() === 'The Dock at Dawn', 'renaming from the inspector updates the binder');
+
+// ---- Regression: a scene open on an idle device must not spawn conflict copies while another device types
+{
+  const sid = await A.evaluate(() => {
+    const s = window.carver.store;
+    const ms = s.allItems().find(i => i.role === 'manuscript' && s.get(i.parentId)?.title === 'The Bell Buoy');
+    // Browsers sometimes leave inline styles in edited text; the other device's editor cleans them up.
+    return s.create({ type: 'doc', parentId: ms.id, title: 'Repro', content: '<p>Hello <span style="color: red;">there</span></p>' }).id;
+  });
+  await syncNow(A); await syncNow(B);
+  await B.evaluate(id => window.carver.select(id), sid); await B.waitForSelector('#page');
+  await A.evaluate(id => window.carver.select(id), sid); await A.waitForSelector('#page');
+  for (let i = 0; i < 4; i++) {
+    await A.click('#page');
+    await A.keyboard.press('Control+End');
+    await A.keyboard.type(` word${i}`);
+    await A.waitForTimeout(600);
+    await syncNow(A);
+    await syncNow(B);
+  }
+  await syncNow(A); await syncNow(B); await syncNow(A);
+  const reps = remoteItems().filter(i => i.title.startsWith('Repro'));
+  check(reps.length === 1 && reps[0].content.includes('word3'), `no conflict copies while typing with the scene open elsewhere (${reps.length} item(s))`);
+  check(await B.evaluate(() => document.querySelector('#page').innerText.includes('word3')), 'idle device shows the latest text');
+}
+
+// ---- Merge: synopsis edited on one device while the text is edited on another → both kept, no copy
+{
+  const sid = await A.evaluate(() => window.carver.store.allItems().find(i => i.title === 'Repro').id);
+  await A.evaluate(id => window.carver.store.update(id, { content: '<p>Text edited on the desktop.</p>' }), sid);
+  await B.evaluate(id => window.carver.store.update(id, { synopsis: 'Synopsis edited on the phone.' }), sid);
+  await syncNow(A); await syncNow(B); await syncNow(A);
+  const reps = remoteItems().filter(i => i.title.startsWith('Repro'));
+  check(reps.length === 1 && reps[0].content.includes('edited on the desktop') && reps[0].synopsis === 'Synopsis edited on the phone.', 'different fields edited on two devices merge without a copy');
+}
+
+// ---- One window at a time on the same device
+{
+  const A2 = await A.context().newPage();
+  A2.on('pageerror', e => errors.push(`desktop-2: ${e.message}`));
+  await A2.goto(BASE);
+  await A2.waitForSelector('#app #topbar');
+  await A.waitForSelector('#elsewhere');
+  check(await A2.locator('#elsewhere').count() === 0, 'second window takes over; the first steps aside');
+  await A2.close();
+  await A.click('#elsewhere button');
+  await A.waitForSelector('#topbar');
+  await A.waitForTimeout(500);
+  check(await A.locator('#elsewhere').count() === 0, '"Use Carver here" brings the first window back');
+}
 
 check(errors.length === 0, 'no page errors' + (errors.length ? ':\n  ' + errors.join('\n  ') : ''));
 console.log(`GitHub API calls: ${gh.calls}`);
