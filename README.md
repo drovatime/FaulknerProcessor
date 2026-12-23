@@ -44,7 +44,7 @@ syncs your writing between devices through a private GitHub repository that you 
   stranger kin are faintly underlined, and tapping one offers archaic, poetic, dialect and rare replacements to swap in,
   with Undo beside them. Songs show syllable counts too. It's off each time you open Carver, it belongs to the device
   you turned it on with, and only the words you swap are saved and synced. Your prose is never sent anywhere to look words
-  up. The word list (about 3 MB) downloads the first time you use the mode and then works offline.
+  up. The word list (about 4 MB) downloads the first time you use the mode and then works offline.
 - **Backup.** You can download a full backup of your binder.
 - **Cabin radio.** Six original 8-bit stations play live in the browser and never repeat note for note:
   - *Fog Line*: slow, misty synth
@@ -114,6 +114,6 @@ Bundled libraries (Word import, zip/EPUB, PDF viewing) are in `app/vendor/`, wit
 ## Absolam mode's word list
 
 `app/words/` is built from the [Absolam](https://github.com/drovatime/Absolam) dictionary by `tools/build-words.mjs`. It draws on
-WordNet 3.1 (© Princeton University), *Webster's Revised Unabridged Dictionary* (1913), the Moby Thesaurus (public domain), and word
+Open English WordNet 2026 (CC BY 4.0) and WordNet 3.1 (© Princeton University), *Roget's Thesaurus* (1911), the King James Bible, *Webster's Revised Unabridged Dictionary* (1913), the Moby Thesaurus (public domain), and word
 frequencies from [wordfreq](https://github.com/rspeer/wordfreq) by Robyn Speer (CC BY-SA 4.0).
 Tests: `node tests/e2e.mjs`, `node tests/absolam.mjs` and `node tests/toolbar.mjs`.

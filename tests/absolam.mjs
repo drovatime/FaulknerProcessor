@@ -1,7 +1,9 @@
 // Absolam mode across two devices (desktop + phone) sharing a mocked vault.
 // Run:  node tests/absolam.mjs
-import { OUT, BASE, devices, server, browser, errors, device, check, remoteItems, connect, syncNow, gh } from './bench.mjs';
+import { ROOT, OUT, BASE, devices, server, browser, errors, device, check, remoteItems, connect, syncNow, gh } from './bench.mjs';
 
+import fs from 'node:fs';
+const FILES = fs.readdirSync(`${ROOT}/words`).length;
 const quiet = extra => JSON.stringify({ sounds: false, sceneTime: 'dusk', weather: 'drizzle', ...extra });
 const open = (page, id) => page.evaluate(i => window.carver.select(i), id).then(() => page.waitForSelector('#page'));
 const html = page => page.evaluate(() => document.querySelector('#page').innerHTML);
@@ -138,7 +140,7 @@ await tap(B, dark2); check(await B.locator('.abs-back').count() === 1, 'the orig
 await B.keyboard.press('Escape');
 
 // ---- Offline pass on the phone, handed over later
-await B.evaluate(() => new Promise(r => { const t = setInterval(async () => { const c = await caches.open('carver-words-1'); if ((await c.keys()).length >= 39) { clearInterval(t); r(); } }, 100); }));
+await B.evaluate(files => new Promise(r => { const t = setInterval(async () => { const c = await caches.open('carver-words-2'); if ((await c.keys()).length >= files) { clearInterval(t); r(); } }, 100); }), FILES);
 await B.context().setOffline(true);
 await tap(B, 'afraid'); const afraid = await pick(B);
 check((await stored(B, id)).includes(afraid), `works with no signal, saved on the phone (afraid → ${afraid})`);
@@ -167,6 +169,18 @@ const typedNow = await look(); await B.waitForTimeout(700); const drawn = await 
 check(typedNow.style !== drawn.style && typedNow.html === drawn.html && typedNow.at === drawn.at && drawn.near === ' flame', 'phone redraws after typing with text and caret untouched');
 check((await stored(B, id)).includes('flame') && !/opacity/.test(await stored(B, id)), 'the redraw never reaches the saved text');
 
+// ---- King James words, and ones already in the right tense
+const psalm = await A.evaluate(() => { const s = window.carver.store, m = s.allItems().find(i => i.role === 'manuscript'); return s.create({ type: 'doc', parentId: m.id, title: 'Psalm', content: '<p>He was struck down. Struck again, he spoke of cows.</p>' }).id; });
+await open(A, psalm); await turnOn(A);
+await tap(A, 'struck');
+await A.click('.abs-chips button:has-text("King James")');
+check((await A.locator('.abs-pick em').allInnerTexts()).every(t => t.includes('King James')), 'suggestions filter to the King James Bible');
+await A.locator('.abs-pick', { hasText: 'smote' }).first().click();
+await tap(A, 'Struck'); await A.locator('.abs-pick', { hasText: /^Smote/ }).first().click();
+await tap(A, 'cows'); await A.locator('.abs-pick', { hasText: 'kine' }).first().click();
+check(await text(A) === 'He was smote down. Smote again, he spoke of kine.', `past and plural forms go in unchanged (${await text(A)})`);
+await A.click('[data-cmd=absolam]');
+
 // ---- Songs: syllables beside each word, labels left alone
 const song = await A.evaluate(() => {
   const s = window.carver.store, p = s.create({ type: 'project', title: 'Songs', kind: 'songs' }), m = s.create({ type: 'folder', parentId: p.id, role: 'manuscript', title: 'Songs' });
@@ -182,10 +196,10 @@ check(!(await stored(A, song)).includes('data-syl'), 'counts stay out of the sav
 
 // ---- Updating Carver leaves other apps' caches on the same address alone
 const C = await device('installed', { viewport: { width: 900, height: 700 }, serviceWorkers: 'allow' });
-await C.evaluate(async () => { for (const n of ['absolam-data', 'carver-v12', 'carver-words-1']) await caches.open(n); const r = await navigator.serviceWorker.getRegistration(); await r?.unregister(); await navigator.serviceWorker.register('sw.js?again'); });
+await C.evaluate(async () => { for (const n of ['absolam-data', 'carver-v12', 'carver-words-2']) await caches.open(n); const r = await navigator.serviceWorker.getRegistration(); await r?.unregister(); await navigator.serviceWorker.register('sw.js?again'); });
 await C.waitForFunction(async () => !(await caches.keys()).includes('carver-v12'), null, { polling: 200 });
 const kept = await C.evaluate(() => caches.keys());
-check(kept.includes('absolam-data') && kept.includes('carver-words-1'), `an update clears only Carver's old files (${kept.join(', ')})`);
+check(kept.includes('absolam-data') && kept.includes('carver-words-2'), `an update clears only Carver's old files (${kept.join(', ')})`);
 
 check(errors.length === 0, `no page errors ${errors.join(' | ')}`);
 await browser.close(); server.close();

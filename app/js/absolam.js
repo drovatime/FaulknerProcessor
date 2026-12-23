@@ -9,16 +9,19 @@
 //    that word is still there: another device may have changed the scene in the meantime.
 import { syllables } from './modes.js';
 
-const WORDS = 'carver-words-1'; // cache name; raise it when app/words changes
+const WORDS = 'carver-words-2'; // cache name; raise it when app/words changes
 const HOME = 'https://drovatime.github.io/Absolam/#word-';
 const GROUPS = {
   All: null,
   'From the shelves': ['shelf'],
   Archaic: ['archaic', 'obsolete'],
   Poetic: ['poetic'],
+  'King James': [],
   Dialect: ['dialect'],
   Rare: ['rare', 'literary'],
 };
+// A row's fifth value marks a King James word; 2 means it already has the tapped word's tense or number.
+const inGroup = (r, g) => !GROUPS[g] || (g === 'King James' ? r[4] > 0 : GROUPS[g].includes(r[1]));
 const REGISTER = { shelf: 'from the shelves', archaic: 'archaic', obsolete: 'obsolete', poetic: 'poetic', dialect: 'dialect', rare: 'rare', literary: 'literary' };
 const KINDS = { noun: 'Nouns', verb: 'Verbs', adjective: 'Adjectives', adverb: 'Adverbs' };
 // Script lines that are labels rather than prose
@@ -57,6 +60,7 @@ async function entry(key) {
 }
 // Fetch the rest quietly, so the mode also works later without a signal.
 async function stockUp() {
+  try { for (const k of await caches.keys()) if (k.startsWith('carver-words-') && k !== WORDS) await caches.delete(k); } catch { /* no cache here */ }
   try { const { firsts } = await openList(); for (let i = 0; i < firsts.length; i++) { await file(fileName(i)); } } catch { /* next time */ }
 }
 
@@ -200,7 +204,10 @@ export function createAbsolam({ app, before, toast, onLeave, onEnter }) {
       await openList();
       const old = was.get(normal(t.word));
       const key = keyFor(old || t.word);
-      const rows = key ? await entry(key) : null;
+      const rows = key ? [...await entry(key)] : null;
+      // struck: words that are already in its tense go first, then those of its root
+      const plain = normal(old || t.word);
+      if (key && key !== plain && known.keys.has(plain)) rows.unshift(...(await entry(plain)).filter(r => r[4] === 2 && !rows.some(x => x[0] === r[0])));
       if (me !== asked || !on) return;
       if (!alive(t)) return idle();
       offer(t, key, rows || [], old);
@@ -214,9 +221,9 @@ export function createAbsolam({ app, before, toast, onLeave, onEnter }) {
   function offer(t, key, rows, old) {
     let group = 'All', kind = null;
     const list = el('ul', 'abs-list'), chips = el('div', 'abs-chips');
-    const groups = Object.keys(GROUPS).filter(g => !GROUPS[g] || rows.some(r => GROUPS[g].includes(r[1])));
+    const groups = Object.keys(GROUPS).filter(g => rows.some(r => inGroup(r, g)));
     const kinds = Object.keys(KINDS).filter(k => rows.some(r => r[3] === k));
-    const shown = r => (!GROUPS[group] || GROUPS[group].includes(r[1])) && (!kind || r[3] === kind);
+    const shown = r => inGroup(r, group) && (!kind || r[3] === kind);
     const chip = (text, lit, fn) => { const b = button(text, lit ? 'on' : '', () => { fn(); draw(); }); b.setAttribute('aria-pressed', lit); return b; };
     const draw = () => {
       const x = chips.scrollLeft;
@@ -225,10 +232,10 @@ export function createAbsolam({ app, before, toast, onLeave, onEnter }) {
         ...(kinds.length > 1 ? kinds.map(k => chip(KINDS[k], k === kind, () => { kind = kind === k ? null : k; })) : []));
       const hits = rows.filter(shown);
       if (!hits.length) list.replaceChildren(el('li', 'abs-none', 'None of that kind.'));
-      else list.replaceChildren(...hits.map(([w, reg, gloss, pos]) => {
-        const neu = dress(w, old || t.word, key, pos);
+      else list.replaceChildren(...hits.map(([w, reg, gloss, pos, bible]) => {
+        const neu = dress(w, old || t.word, bible === 2 ? normal(old || t.word) : key, pos);
         const li = el('li'), b = button('', 'abs-pick', () => swap(neu));
-        b.append(el('b', '', neu), el('em', '', `${REGISTER[reg] || reg} ${pos}${mode === 'songs' ? ` · ${syllables(neu)} syl.` : ''}`), el('span', '', gloss));
+        b.append(el('b', '', neu), el('em', '', `${REGISTER[reg] || reg} ${pos}${bible ? ', King James' : ''}${mode === 'songs' ? ` · ${syllables(neu)} syl.` : ''}`), el('span', '', gloss));
         const more = el('a', 'abs-more', 'More');
         more.href = HOME + encodeURIComponent(w); more.target = '_blank'; more.rel = 'noopener';
         more.setAttribute('aria-label', `${w} in Absolam`);
