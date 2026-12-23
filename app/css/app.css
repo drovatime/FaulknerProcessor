@@ -831,3 +831,11 @@ dialog.newproj .ask-body { max-height: min(86dvh, 900px); overflow-y: auto; padd
 }
 #app.focus.absolam #toolbar { opacity: 1; }
 @media print { #absolam { display: none !important; } }
+.abs-all { margin: 10px 0 2px; min-height: 40px; }
+.abs-plain h3 { margin: 12px 0 0; padding-top: 10px; border-top: 2px solid var(--line); font-size: 20px; font-weight: normal; }
+.abs-list:empty + .abs-plain h3 { border-top: 0; margin-top: 0; padding-top: 0; }
+.abs-plain h4 { margin: 8px 0 6px; font: italic 14px 'Literata', Georgia, serif; color: var(--accent); }
+.abs-words { display: flex; flex-wrap: wrap; gap: 6px; }
+.abs-words button { min-height: 40px; padding: 4px 12px; font: 16px/1.2 'Courier Prime', monospace; color: var(--ink); background: var(--paper); border: 2px solid var(--line); cursor: pointer; }
+.abs-words small { color: var(--muted); font: 15px 'VT323', monospace; }
+@media (hover: hover) { .abs-words button:hover { border-color: var(--accent); } }

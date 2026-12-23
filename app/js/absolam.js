@@ -9,10 +9,11 @@
 //    that word is still there: another device may have changed the scene in the meantime.
 import { syllables } from './modes.js';
 
-const WORDS = 'carver-words-2'; // cache name; raise it when app/words changes
+const WORDS = 'carver-words-3'; // cache name; raise it when app/words changes
 const HOME = 'https://drovatime.github.io/Absolam/#word-';
 const GROUPS = {
   All: null,
+  Everyday: [],
   'From the shelves': ['shelf'],
   Archaic: ['archaic', 'obsolete'],
   Poetic: ['poetic'],
@@ -21,7 +22,7 @@ const GROUPS = {
   Rare: ['rare', 'literary'],
 };
 // A row's fifth value marks a King James word; 2 means it already has the tapped word's tense or number.
-const inGroup = (r, g) => !GROUPS[g] || (g === 'King James' ? r[4] > 0 : GROUPS[g].includes(r[1]));
+const inGroup = (r, g) => g !== 'Everyday' && (!GROUPS[g] || (g === 'King James' ? r[4] > 0 : GROUPS[g].includes(r[1])));
 const REGISTER = { shelf: 'from the shelves', archaic: 'archaic', obsolete: 'obsolete', poetic: 'poetic', dialect: 'dialect', rare: 'rare', literary: 'literary' };
 const KINDS = { noun: 'Nouns', verb: 'Verbs', adjective: 'Adjectives', adverb: 'Adverbs' };
 // Script lines that are labels rather than prose
@@ -48,30 +49,62 @@ function file(name) {
 }
 let known = null; // { firsts, keys:Set }
 async function openList() {
-  if (!known) { const i = await file('index'); known = { firsts: i.firsts, keys: new Set(i.keys.split(' ')) }; }
+  if (!known) { const i = await file('index'); known = { firsts: i.firsts, keys: new Set(i.keys.split(' ')), commonFirsts: i.common.firsts, common: new Set(i.common.keys.split(' ')) }; }
   return known;
 }
 const fileName = i => String(i).padStart(2, '0');
-async function entry(key) {
-  const { firsts } = await openList();
-  let a = 0, b = firsts.length - 1;
-  while (a < b) { const m = (a + b + 1) >> 1; if (firsts[m] <= key) a = m; else b = m - 1; }
-  return (await file(fileName(a)))[key];
+const slot = (firsts, key) => { let a = 0, b = firsts.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (firsts[m] <= key) a = m; else b = m - 1; } return fileName(a); };
+async function entry(key) { return (await file(slot((await openList()).firsts, key)))[key]; }
+// Ordinary synonyms: [{ key, pos, words }]. A word that is also a form of another ("left",
+// "building") gets both its own synonyms and its root's.
+async function everyday(word) {
+  const { common, commonFirsts } = await openList();
+  const w = normal(word), roots = [...new Set(forms(w))].filter(f => common.has(f));
+  const root = roots.find(f => f !== w);
+  const picks = [...new Set([IRR[w] || SINGLE[w] || /(ed|ing|s)$/.test(w) ? root : null, roots.includes(w) ? w : root].filter(Boolean))];
+  const out = [];
+  for (const key of picks) {
+    const e = (await file('c' + slot(commonFirsts, key)))[key];
+    for (const [p, pos] of Object.entries(LETTERS)) {
+      if (!e[p] || (key !== w && !fits(w, key, pos)) || out.some(o => o.pos === pos)) continue;
+      out.push({ key, pos, words: e[p].split(' ') });
+    }
+  }
+  return out;
 }
+const LETTERS = { v: 'verb', n: 'noun', a: 'adjective', r: 'adverb' };
+// Could w be an inflection of key as this part of speech? "walked" is only ever a verb.
+const fits = (w, key, pos) => pos === 'verb' ? !SINGLE[w] && !/(er|est)$/.test(w) : pos === 'noun' ? !!SINGLE[w] || (w.endsWith('s') && !IRR[w]) : pos === 'adjective' && /(er|est)$/.test(w);
 // Fetch the rest quietly, so the mode also works later without a signal.
 async function stockUp() {
   try { for (const k of await caches.keys()) if (k.startsWith('carver-words-') && k !== WORDS) await caches.delete(k); } catch { /* no cache here */ }
-  try { const { firsts } = await openList(); for (let i = 0; i < firsts.length; i++) { await file(fileName(i)); } } catch { /* next time */ }
+  try { const { firsts } = await openList(); for (let i = 0; i < firsts.length; i++) await file(fileName(i)); for (let i = 0; i < known.commonFirsts.length; i++) await file('c' + fileName(i)); } catch { /* next time */ }
 }
 
 // ---------------------------------------------------------------- word forms
-const IRR = {};
-'see:saw,seen|say:said|go:went,gone|take:took,taken|come:came|give:gave,given|get:got,gotten|make:made|know:knew,known|think:thought|tell:told|find:found|leave:left|feel:felt|bring:brought|begin:began,begun|keep:kept|hold:held|write:wrote,written|stand:stood|hear:heard|run:ran|sit:sat|speak:spoke,spoken|lead:led|grow:grew,grown|lose:lost|fall:fell,fallen|send:sent|build:built|draw:drew,drawn|break:broke,broken|rise:rose,risen|drive:drove,driven|buy:bought|wear:wore,worn|choose:chose,chosen|seek:sought|throw:threw,thrown|catch:caught|deal:dealt|win:won|forget:forgot,forgotten|sleep:slept|sing:sang,sung|drink:drank,drunk|ride:rode,ridden|fly:flew,flown|swim:swam,swum|strike:struck|slay:slew,slain|weep:wept|creep:crept|cling:clung|fling:flung|swing:swung|sling:slung|wring:wrung|sting:stung|stride:strode|strive:strove|tread:trod,trodden|weave:wove,woven|steal:stole,stolen|freeze:froze,frozen|shrink:shrank,shrunk|sink:sank,sunk|stink:stank,stunk|spring:sprang,sprung|swear:swore,sworn|tear:tore,torn|hide:hid,hidden|bite:bit,bitten|blow:blew,blown|shake:shook,shaken|bind:bound|grind:ground|bend:bent|flee:fled|kneel:knelt|dwell:dwelt|teach:taught|fight:fought|hang:hung|dig:dug|slink:slunk|spin:spun|burn:burnt|man:men|woman:women|child:children|foot:feet|tooth:teeth|goose:geese|mouse:mice'
-  .split('|').forEach(r => { const [b, f] = r.split(':'); f.split(',').forEach(x => { IRR[x] = b; }); });
+// base:past,participle (one form when they match)
+const VERBS = {}, IRR = {}, PLURALS = {}, SINGLE = {};
+('see:saw,seen|say:said|go:went,gone|take:took,taken|come:came,come|give:gave,given|get:got,gotten|make:made|know:knew,known|think:thought|tell:told|find:found|leave:left|feel:felt|bring:brought|begin:began,begun|keep:kept|hold:held|write:wrote,written|stand:stood|hear:heard|run:ran,run|sit:sat|speak:spoke,spoken|lead:led|grow:grew,grown|lose:lost|fall:fell,fallen|send:sent|build:built|draw:drew,drawn|break:broke,broken|rise:rose,risen|drive:drove,driven|buy:bought|wear:wore,worn|choose:chose,chosen|seek:sought|throw:threw,thrown|catch:caught|deal:dealt|win:won|forget:forgot,forgotten|sleep:slept|sing:sang,sung|drink:drank,drunk|ride:rode,ridden|fly:flew,flown|swim:swam,swum|strike:struck|slay:slew,slain|weep:wept|creep:crept|cling:clung|fling:flung|swing:swung|sling:slung|wring:wrung|sting:stung|stride:strode,stridden|strive:strove,striven|tread:trod,trodden|weave:wove,woven|steal:stole,stolen|freeze:froze,frozen|shrink:shrank,shrunk|sink:sank,sunk|stink:stank,stunk|spring:sprang,sprung|swear:swore,sworn|tear:tore,torn|hide:hid,hidden|bite:bit,bitten|blow:blew,blown|shake:shook,shaken|bind:bound|grind:ground|bend:bent|flee:fled|kneel:knelt|dwell:dwelt|teach:taught|fight:fought|hang:hung|dig:dug|slink:slunk|spin:spun|burn:burned,burnt'
+  + '|lay:laid|pay:paid|meet:met|shoot:shot|light:lit|feed:fed|breed:bred|bleed:bled|speed:sped|spend:spent|lend:lent|mean:meant|sell:sold|stick:stuck|leap:leapt|beat:beat,beaten|become:became,become|overcome:overcame,overcome|understand:understood|withstand:withstood|undergo:underwent,undergone|undertake:undertook,undertaken|overtake:overtook,overtaken|mistake:mistook,mistaken|forgive:forgave,forgiven|forbid:forbade,forbidden|foresee:foresaw,foreseen|foretell:foretold|show:showed,shown|string:strung|shine:shone|lie:lay,lain|bear:bore,borne|wake:woke,woken|awake:awoke,awoken|wind:wound|sweep:swept|slide:slid|spit:spat|arise:arose,arisen|behold:beheld|withhold:withheld|withdraw:withdrew,withdrawn|uphold:upheld|rebuild:rebuilt|repay:repaid|overthrow:overthrew,overthrown|override:overrode,overridden|oversee:oversaw,overseen|overhear:overheard|mislead:misled|partake:partook,partaken|forsake:forsook,forsaken|beget:begot,begotten|bereave:bereft|rend:rent|cleave:cleft'
+  + '|set:set|put:put|cut:cut|let:let|hit:hit|shut:shut|cast:cast|spread:spread|burst:burst|hurt:hurt|cost:cost|quit:quit|split:split|shed:shed|thrust:thrust|bid:bid|rid:rid|read:read|forecast:forecast|upset:upset|broadcast:broadcast')
+  .split('|').forEach(r => { const [v, f] = r.split(':'); const [past, part = past] = f.split(','); VERBS[v] = [past, part]; for (const x of [past, part]) if (x !== v) IRR[x] ||= v; });
+'man:men|woman:women|child:children|foot:feet|tooth:teeth|goose:geese|mouse:mice|person:people|wife:wives|life:lives|knife:knives|leaf:leaves|half:halves|self:selves|shelf:shelves|thief:thieves|loaf:loaves|wolf:wolves|calf:calves|ox:oxen'
+  .split('|').forEach(r => { const [n, p] = r.split(':'); PLURALS[n] = p; SINGLE[p] = n; });
+const FINAL_STRESS = new Set('admit commit omit permit submit transmit emit remit prefer refer defer confer infer transfer occur recur incur regret forget begin control compel expel repel propel rebel excel patrol acquit equip abhor deter allot abet'.split(' '));
+const plural = n => PLURALS[n] || (/[a-z]{2}man$/.test(n) && !/^(human|german|roman|shaman)$/.test(n) ? n.slice(0, -3) + 'men' : esForm(n));
+const esForm = w => /(s|x|z|ch|sh)$/.test(w) ? w + 'es' : /[^aeiou]y$/.test(w) ? w.slice(0, -1) + 'ies' : /^(go|do|undergo|forego|echo|hero|potato|tomato|veto|torpedo|embargo|cargo|mosquito)$/.test(w) ? w + 'es' : w + 's';
+const double = w => FINAL_STRESS.has(w) || /^(qu|[^aeiou])*[aeiou][^aeiouwxy]$/.test(w) ? w + w.at(-1) : w;
+const pastForm = (v, part) => VERBS[v]?.[part ? 1 : 0] || (v.endsWith('e') ? v + 'd' : /[^aeiou]y$/.test(v) ? v.slice(0, -1) + 'ied' : double(v) + 'ed');
+const ingForm = v => (/ie$/.test(v) ? v.slice(0, -2) + 'y' : /[^eoy]e$/.test(v) ? v.slice(0, -1) : double(v)) + 'ing';
+const compare = (a, end) => /^[^aeiouy]*[aeiouy]+[^aeiouy]*e?$/.test(a) && a.length < 7 ? (a.endsWith('e') ? a.slice(0, -1) : /[^aeiou]y$/.test(a) ? a.slice(0, -1) + 'i' : double(a)) + end
+  : /^[^aeiouy]*[aeiou]+[^aeiouy]+y$/.test(a) ? a.slice(0, -1) + 'i' + end : (end === 'er' ? 'more ' : 'most ') + a;
+// "had walked", "was taken": the word after these is a participle, not a past tense
+const AUX = /(?:^|[^\p{L}])(?:have|has|had|having|be|been|being|is|are|was|were|am|get|gets|got|[\p{L}]+['’](?:ve|d|re|s))(?:\s+(?:not|never|ever|just|already|almost|often|only|also|been|being|\p{L}+ly))*\s+$/iu;
 
 function* forms(w) {
   yield w;
   if (IRR[w]) yield IRR[w];
+  if (SINGLE[w]) yield SINGLE[w];
   if (w.endsWith("'s")) return;
   w = w.replace(/in'$/, 'ing');
   for (const x of ['ed', 'ing', 'es', 's', 'd', 'est', 'er']) {
@@ -100,15 +133,21 @@ function keyFor(word) {
 }
 
 // Give the new word the ending and capitals the old one wore.
-export function dress(neu, was, key, pos) {
+export function dress(neu, was, key, pos, participle = false) {
   const w = normal(was);
   let out = neu;
   if (w !== key) {
-    const dbl = /^[^aeiou]*[aeiou][^aeiouwxy]$/.test(neu) ? neu + neu.at(-1) : neu;
-    const past = w.endsWith('ed') || (IRR[w] === key && pos === 'verb');
-    if (pos === 'verb' && w.endsWith('ing')) out = (/[^eoy]e$/.test(neu) ? neu.slice(0, -1) : dbl) + 'ing';
-    else if (pos === 'verb' && past) out = neu.endsWith('e') ? neu + 'd' : /[^aeiou]y$/.test(neu) ? neu.slice(0, -1) + 'ied' : dbl + 'ed';
-    else if ((pos === 'verb' || pos === 'noun') && (w.endsWith('s') || (pos === 'noun' && IRR[w] === key))) out = /(s|x|z|ch|sh)$/.test(neu) ? neu + 'es' : /[^aeiou]y$/.test(neu) ? neu.slice(0, -1) + 'ies' : neu + 's';
+    if (pos === 'verb') {
+      const mine = VERBS[key];
+      if (w.endsWith('ing')) out = ingForm(neu);
+      else if (IRR[w] === key || w.endsWith('ed')) out = pastForm(neu, mine && mine[0] !== mine[1] ? w === mine[1] : participle);
+      else if (w.endsWith('s')) out = esForm(neu);
+    } else if (pos === 'noun') {
+      if (SINGLE[w] === key || w.endsWith('s')) out = plural(neu);
+    } else if (pos === 'adjective') {
+      if (w.endsWith('est')) out = compare(neu, 'est');
+      else if (w.endsWith('er')) out = compare(neu, 'er');
+    }
   }
   const letters = was.replace(/[^\p{L}]/gu, '');
   if (letters.length > 1 && letters === letters.toUpperCase()) return out.toUpperCase();
@@ -148,7 +187,7 @@ export function createAbsolam({ app, before, toast, onLeave, onEnter }) {
     target = null;
     body.replaceChildren();
     bar.classList.remove('open');
-    hint.textContent = !known ? 'Fetching the word list…' : canPaint ? 'Tap an underlined word' : 'Tap a word';
+    hint.textContent = !known ? 'Fetching the word list…' : 'Tap any word';
     paint('absolam-pick');
     undoBtn.disabled = !canUndo();
   }
@@ -208,9 +247,10 @@ export function createAbsolam({ app, before, toast, onLeave, onEnter }) {
       // struck: words that are already in its tense go first, then those of its root
       const plain = normal(old || t.word);
       if (key && key !== plain && known.keys.has(plain)) rows.unshift(...(await entry(plain)).filter(r => r[4] === 2 && !rows.some(x => x[0] === r[0])));
+      const usual = await everyday(old || t.word);
       if (me !== asked || !on) return;
       if (!alive(t)) return idle();
-      offer(t, key, rows || [], old);
+      offer(t, key, rows || [], usual, old);
     } catch {
       if (me !== asked || !on) return;
       body.replaceChildren(el('p', 'abs-none', 'The word list isn’t on this device yet, and there’s no connection.'));
@@ -218,22 +258,48 @@ export function createAbsolam({ app, before, toast, onLeave, onEnter }) {
     }
   }
 
-  function offer(t, key, rows, old) {
-    let group = 'All', kind = null;
+  function offer(t, key, rows, usual, old) {
+    const from = old || t.word, FIRST = 8;
+    const participle = AUX.test(t.node.data.slice(0, t.start));
+    let group = rows.length ? 'All' : 'Everyday', kind = null, all = rows.length <= FIRST + 2;
+    const plain = el('div', 'abs-plain');
     const list = el('ul', 'abs-list'), chips = el('div', 'abs-chips');
-    const groups = Object.keys(GROUPS).filter(g => rows.some(r => inGroup(r, g)));
-    const kinds = Object.keys(KINDS).filter(k => rows.some(r => r[3] === k));
+    const groups = Object.keys(GROUPS).filter(g => g === 'All' ? rows.length : g === 'Everyday' ? usual.length : rows.some(r => inGroup(r, g)));
+    const kinds = Object.keys(KINDS).filter(k => rows.some(r => r[3] === k) || usual.some(u => u.pos === k));
     const shown = r => inGroup(r, group) && (!kind || r[3] === kind);
     const chip = (text, lit, fn) => { const b = button(text, lit ? 'on' : '', () => { fn(); draw(); }); b.setAttribute('aria-pressed', lit); return b; };
+    // Ordinary synonyms need no definitions, so they sit close together as buttons.
+    const drawPlain = (common, more, above) => {
+      plain.replaceChildren();
+      if (more) plain.append(button(`${more} more stranger words`, 'btn ghost small abs-all', () => { all = true; draw(); }));
+      if (!common.length) return;
+      plain.append(el('h3', '', 'Everyday words'));
+      const single = common.length === 1;
+      for (const u of common) {
+        const row = el('div', 'abs-words'), seen = new Set([normal(t.word)]);
+        for (const w of u.words) {
+          if (above.includes(w)) continue;
+          const neu = dress(w, from, u.key, u.pos, participle);
+          if (seen.has(normal(neu))) continue;
+          seen.add(normal(neu));
+          const b = button(neu, '', () => swap(neu));
+          if (mode === 'songs') b.append(el('small', '', ` ${syllables(neu)}`));
+          row.append(b);
+        }
+        plain.append(el('h4', '', single ? u.pos : `as ${/^a/.test(u.pos) ? 'an' : 'a'} ${u.pos}`), row);
+      }
+    };
     const draw = () => {
       const x = chips.scrollLeft;
       chips.replaceChildren(
-        ...(groups.length > 2 ? groups.map(g => chip(g, g === group, () => { group = g; })) : []),
+        ...(groups.length > 1 ? groups.map(g => chip(g, g === group, () => { group = g; })) : []),
         ...(kinds.length > 1 ? kinds.map(k => chip(KINDS[k], k === kind, () => { kind = kind === k ? null : k; })) : []));
-      const hits = rows.filter(shown);
-      if (!hits.length) list.replaceChildren(el('li', 'abs-none', 'None of that kind.'));
-      else list.replaceChildren(...hits.map(([w, reg, gloss, pos, bible]) => {
-        const neu = dress(w, old || t.word, bible === 2 ? normal(old || t.word) : key, pos);
+      const hits = rows.filter(shown), common = group === 'All' || group === 'Everyday' ? usual.filter(u => !kind || u.pos === kind) : [];
+      const cut = group === 'All' && !all && common.length ? hits.slice(0, FIRST) : hits;
+      drawPlain(common, hits.length - cut.length, cut.map(h => h[0]));
+      if (!hits.length) list.replaceChildren(...(common.length ? [] : [el('li', 'abs-none', 'None of that kind.')]));
+      else list.replaceChildren(...cut.map(([w, reg, gloss, pos, bible]) => {
+        const neu = dress(w, from, bible === 2 ? normal(from) : key, pos, participle);
         const li = el('li'), b = button('', 'abs-pick', () => swap(neu));
         b.append(el('b', '', neu), el('em', '', `${REGISTER[reg] || reg} ${pos}${bible ? ', King James' : ''}${mode === 'songs' ? ` · ${syllables(neu)} syl.` : ''}`), el('span', '', gloss));
         const more = el('a', 'abs-more', 'More');
@@ -247,8 +313,8 @@ export function createAbsolam({ app, before, toast, onLeave, onEnter }) {
     draw();
     body.replaceChildren();
     if (old) body.append(button(`Put back “${old}”`, 'btn ghost small abs-back', () => swap(old)));
-    if (rows.length) body.append(chips, list);
-    else if (!old) body.append(el('p', 'abs-none', 'No stranger words for this one.'));
+    if (rows.length || usual.length) body.append(chips, list, plain);
+    else if (!old) body.append(el('p', 'abs-none', 'Nothing for this one.'));
     if (mode === 'songs') hint.textContent = `“${t.word}” · ${syllables(t.word)} syl.`;
     bar.classList.add('open');
     body.scrollTop = 0;

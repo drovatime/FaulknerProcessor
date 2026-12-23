@@ -140,7 +140,7 @@ await tap(B, dark2); check(await B.locator('.abs-back').count() === 1, 'the orig
 await B.keyboard.press('Escape');
 
 // ---- Offline pass on the phone, handed over later
-await B.evaluate(files => new Promise(r => { const t = setInterval(async () => { const c = await caches.open('carver-words-2'); if ((await c.keys()).length >= files) { clearInterval(t); r(); } }, 100); }), FILES);
+await B.evaluate(files => new Promise(r => { const t = setInterval(async () => { const c = await caches.open('carver-words-3'); if ((await c.keys()).length >= files) { clearInterval(t); r(); } }, 100); }), FILES);
 await B.context().setOffline(true);
 await tap(B, 'afraid'); const afraid = await pick(B);
 check((await stored(B, id)).includes(afraid), `works with no signal, saved on the phone (afraid → ${afraid})`);
@@ -181,6 +181,37 @@ await tap(A, 'cows'); await A.locator('.abs-pick', { hasText: 'kine' }).first().
 check(await text(A) === 'He was smote down. Smote again, he spoke of kine.', `past and plural forms go in unchanged (${await text(A)})`);
 await A.click('[data-cmd=absolam]');
 
+// ---- Everyday synonyms sit below the stranger words, and keep the sentence's grammar
+for (const [p, name] of [[A, 'computer'], [B, 'phone']]) {
+  const usual = await p.evaluate(() => { const s = window.carver.store, m = s.allItems().find(i => i.role === 'manuscript'); return s.create({ type: 'doc', parentId: m.id, title: 'Usual', content: '<p>He walked to the river. He had walked a long way in the darker woods.</p><p>The children were tenebrous.</p>' }).id; });
+  await open(p, usual); await turnOn(p); await tap(p, 'walked');
+  const order = await p.evaluate(() => { const a = document.querySelector('.abs-pick'), b = document.querySelector('.abs-words button'); return !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING); });
+  check(order, `${name}: stranger words come first, everyday ones below`);
+  await p.locator('.abs-words').first().scrollIntoViewIfNeeded(); await p.screenshot({ path: `${OUT}/a5-everyday-${name}.png` });
+  const n = await p.locator('.abs-pick').count(); await p.click('.abs-all');
+  check(await p.locator('.abs-pick').count() > n && n === 8, `${name}: the rest of the stranger words open with a tap`);
+  await p.click('.abs-chips button:has-text("Everyday")');
+  check(await p.locator('.abs-pick').count() === 0 && await p.locator('.abs-words button').count() > 5, `${name}: Everyday shows only ordinary words`);
+  await p.screenshot({ path: `${OUT}/a6-everyday-only-${name}.png` });
+  await p.locator('.abs-words button', { hasText: /^strode$/ }).click();
+  await tap(p, 'walked');
+  await p.click('.abs-chips button:has-text("Everyday")');
+  await p.locator('.abs-words button', { hasText: /^stridden$/ }).click();
+  await tap(p, 'darker'); await p.locator('.abs-words button', { hasText: /^dimmer$/ }).click();
+  check((await text(p)).startsWith('He strode to the river. He had stridden a long way in the dimmer woods.'), `${name}: everyday swaps keep tense and comparison (${(await text(p)).split('\n')[0]})`);
+  await tap(p, 'children');
+  check(await p.locator('.abs-words button', { hasText: /^(kids|youngsters|babies)$/ }).count() > 0, `${name}: plurals stay plural`);
+  await p.click('[data-cmd=absolam]'); await syncNow(p);
+}
+await syncNow(A); await syncNow(B); await syncNow(A);
+check(copies() === 1 && remoteItems().filter(i => i.title === 'Usual').every(i => i.content.includes('stridden')), 'everyday swaps sync like any other edit');
+
+// ---- Old thesauruses file insults under the names of peoples: none may come through
+const lists = Object.assign({}, ...fs.readdirSync(`${ROOT}/words`).filter(f => /^c?\d+\.json$/.test(f)).map(f => { const d = JSON.parse(fs.readFileSync(`${ROOT}/words/${f}`)); return Object.fromEntries(Object.entries(d).map(([k, v]) => [f[0] + ':' + k, v])); }));
+const heads = Object.keys(lists).map(k => k.split(':')[1]), offered = new Set(Object.values(lists).flatMap(v => Array.isArray(v) ? v.map(r => r[0]) : Object.values(v).flatMap(l => l.split(' '))));
+check(!['jew', 'indian', 'african', 'negro', 'gypsy', 'irish'].some(w => heads.includes(w)), 'names of peoples get no suggestions');
+check(!['gook', 'polack', 'kike', 'coon', 'darky', 'negro', 'redskin', 'squaw', 'homo', 'faggot', 'spastic'].some(w => offered.has(w)), 'slurs are never suggested');
+
 // ---- Songs: syllables beside each word, labels left alone
 const song = await A.evaluate(() => {
   const s = window.carver.store, p = s.create({ type: 'project', title: 'Songs', kind: 'songs' }), m = s.create({ type: 'folder', parentId: p.id, role: 'manuscript', title: 'Songs' });
@@ -189,6 +220,7 @@ const song = await A.evaluate(() => {
 await open(A, song); await turnOn(A); await tap(A, 'dark');
 check(/syl\./.test(await A.locator('.abs-pick em').first().innerText()), 'songs show syllables for each word');
 const before = await A.locator('#page .so-line').getAttribute('data-syl');
+if (await A.locator('.abs-all').count()) await A.click('.abs-all');
 await A.locator('.abs-pick', { hasText: 'tenebrous' }).click();
 check(+await A.locator('#page .so-line').getAttribute('data-syl') === +before + 2, 'the line count updates with the swap');
 await A.waitForTimeout(200);
@@ -196,10 +228,10 @@ check(!(await stored(A, song)).includes('data-syl'), 'counts stay out of the sav
 
 // ---- Updating Carver leaves other apps' caches on the same address alone
 const C = await device('installed', { viewport: { width: 900, height: 700 }, serviceWorkers: 'allow' });
-await C.evaluate(async () => { for (const n of ['absolam-data', 'carver-v12', 'carver-words-2']) await caches.open(n); const r = await navigator.serviceWorker.getRegistration(); await r?.unregister(); await navigator.serviceWorker.register('sw.js?again'); });
+await C.evaluate(async () => { for (const n of ['absolam-data', 'carver-v12', 'carver-words-3']) await caches.open(n); const r = await navigator.serviceWorker.getRegistration(); await r?.unregister(); await navigator.serviceWorker.register('sw.js?again'); });
 await C.waitForFunction(async () => !(await caches.keys()).includes('carver-v12'), null, { polling: 200 });
 const kept = await C.evaluate(() => caches.keys());
-check(kept.includes('absolam-data') && kept.includes('carver-words-2'), `an update clears only Carver's old files (${kept.join(', ')})`);
+check(kept.includes('absolam-data') && kept.includes('carver-words-3'), `an update clears only Carver's old files (${kept.join(', ')})`);
 
 check(errors.length === 0, `no page errors ${errors.join(' | ')}`);
 await browser.close(); server.close();

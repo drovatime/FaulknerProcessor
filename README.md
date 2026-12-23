@@ -42,9 +42,9 @@ syncs your writing between devices through a private GitHub repository that you 
   you can view in the app. They sync too, and you can copy a PDF's text into a note.
 - **Absolam mode.** Press **Absolam** at the end of the toolbar for a pass over your language. Typing pauses, words with
   stranger kin are faintly underlined, and tapping one offers archaic, poetic, dialect and rare replacements to swap in,
-  with Undo beside them. Songs show syllable counts too. It's off each time you open Carver, it belongs to the device
+  with Undo beside them. Everyday synonyms sit below, and any word can be tapped for those. Songs show syllable counts too. It's off each time you open Carver, it belongs to the device
   you turned it on with, and only the words you swap are saved and synced. Your prose is never sent anywhere to look words
-  up. The word list (about 4 MB) downloads the first time you use the mode and then works offline.
+  up. The word list (about 5 MB) downloads the first time you use the mode and then works offline.
 - **Backup.** You can download a full backup of your binder.
 - **Cabin radio.** Six original 8-bit stations play live in the browser and never repeat note for note:
   - *Fog Line*: slow, misty synth
