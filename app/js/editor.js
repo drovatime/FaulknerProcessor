@@ -90,8 +90,7 @@ export function mountEditor(page, item, { settings, onKey, onWords, mode = null,
   function typewriterScroll() {
     if (!settings().typewriter) return;
     const sel = getSelection();
-    // Hold still while a word is selected: phones do that under their spelling and grammar bubbles.
-    if (!sel.rangeCount || !sel.isCollapsed) return;
+    if (!sel.rangeCount) return;
     const r = sel.getRangeAt(0).cloneRange();
     let rect = r.getClientRects()[0];
     if (!rect) {
@@ -104,6 +103,17 @@ export function mountEditor(page, item, { settings, onKey, onWords, mode = null,
     const target = box.top + box.height * 0.45;
     const delta = rect.top - target;
     if (Math.abs(delta) > 4) scroller.scrollBy({ top: delta, behavior: 'smooth' });
+  }
+
+  // iPhones sometimes leave a just-typed word unpainted: it is in the text but can't be seen.
+  // Once typing pauses, ask for a fresh drawing of the page. Only the page element's own style
+  // changes, by an amount too small to see, so the text, caret and saved scene are untouched.
+  let repaintTimer = null;
+  const touch = matchMedia('(pointer: coarse)').matches;
+  function repaintSoon() {
+    if (!touch) return;
+    clearTimeout(repaintTimer);
+    repaintTimer = setTimeout(() => { page.style.opacity = page.style.opacity ? '' : '.999'; }, 500);
   }
 
   function onBeforeInput(e) {
@@ -235,6 +245,7 @@ export function mountEditor(page, item, { settings, onKey, onWords, mode = null,
       if (modeApi) { modeApi.normalizeBlocks(); modeApi.afterInput(); onElement?.(modeApi.current()); }
     }
     scheduleSave();
+    repaintSoon();
     requestAnimationFrame(typewriterScroll);
   }
 
@@ -280,6 +291,7 @@ export function mountEditor(page, item, { settings, onKey, onWords, mode = null,
       baseWords = store.wordsOf(next);
     },
     destroy() {
+      clearTimeout(repaintTimer);
       save();
       page.removeEventListener('beforeinput', onBeforeInput);
       page.removeEventListener('input', onInput);
