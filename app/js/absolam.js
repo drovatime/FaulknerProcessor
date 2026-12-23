@@ -1,0 +1,365 @@
+// Absolam mode: a pass over the language of a scene. While it is on, typing pauses, words
+// with stranger kin get a faint underline, and tapping one offers replacements.
+//
+// Rules this file keeps:
+//  - It starts off, and stays on this device. Nothing about the mode itself is synced.
+//  - The page's markup is never touched to draw anything (underlines are CSS highlights), so
+//    opening the mode can never look like an edit to the sync engine.
+//  - A swap changes one word, is saved through the editor like typing, and only happens if
+//    that word is still there: another device may have changed the scene in the meantime.
+import { syllables } from './modes.js';
+
+const WORDS = 'carver-words-1'; // cache name; raise it when app/words changes
+const HOME = 'https://drovatime.github.io/Absolam/#word-';
+const GROUPS = {
+  All: null,
+  'From the shelves': ['shelf'],
+  Archaic: ['archaic', 'obsolete'],
+  Poetic: ['poetic'],
+  Dialect: ['dialect'],
+  Rare: ['rare', 'literary'],
+};
+const REGISTER = { shelf: 'from the shelves', archaic: 'archaic', obsolete: 'obsolete', poetic: 'poetic', dialect: 'dialect', rare: 'rare', literary: 'literary' };
+const KINDS = { noun: 'Nouns', verb: 'Verbs', adjective: 'Adjectives', adverb: 'Adverbs' };
+// Script lines that are labels rather than prose
+const LABELS = 'p.sp-scene, p.sp-char, p.sp-trans, p.pl-char, p.pl-scene, p.so-sec';
+
+// ---------------------------------------------------------------- the word list
+const files = new Map();
+async function grab(name) {
+  const url = `words/${name}.json`;
+  let cache = null;
+  try { cache = await caches.open(WORDS); } catch { /* private window: use the network */ }
+  const hit = await cache?.match(url);
+  if (hit) return hit.json();
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`words: ${res.status}`);
+  const copy = res.clone();
+  const data = await res.json();
+  try { await cache?.put(url, copy); } catch { /* storage full: still works online */ }
+  return data;
+}
+function file(name) {
+  if (!files.has(name)) files.set(name, grab(name).catch(e => { files.delete(name); throw e; }));
+  return files.get(name);
+}
+let known = null; // { firsts, keys:Set }
+async function openList() {
+  if (!known) { const i = await file('index'); known = { firsts: i.firsts, keys: new Set(i.keys.split(' ')) }; }
+  return known;
+}
+const fileName = i => String(i).padStart(2, '0');
+async function entry(key) {
+  const { firsts } = await openList();
+  let a = 0, b = firsts.length - 1;
+  while (a < b) { const m = (a + b + 1) >> 1; if (firsts[m] <= key) a = m; else b = m - 1; }
+  return (await file(fileName(a)))[key];
+}
+// Fetch the rest quietly, so the mode also works later without a signal.
+async function stockUp() {
+  try { const { firsts } = await openList(); for (let i = 0; i < firsts.length; i++) { await file(fileName(i)); } } catch { /* next time */ }
+}
+
+// ---------------------------------------------------------------- word forms
+const IRR = {};
+'see:saw,seen|say:said|go:went,gone|take:took,taken|come:came|give:gave,given|get:got,gotten|make:made|know:knew,known|think:thought|tell:told|find:found|leave:left|feel:felt|bring:brought|begin:began,begun|keep:kept|hold:held|write:wrote,written|stand:stood|hear:heard|run:ran|sit:sat|speak:spoke,spoken|lead:led|grow:grew,grown|lose:lost|fall:fell,fallen|send:sent|build:built|draw:drew,drawn|break:broke,broken|rise:rose,risen|drive:drove,driven|buy:bought|wear:wore,worn|choose:chose,chosen|seek:sought|throw:threw,thrown|catch:caught|deal:dealt|win:won|forget:forgot,forgotten|sleep:slept|sing:sang,sung|drink:drank,drunk|ride:rode,ridden|fly:flew,flown|swim:swam,swum|strike:struck|slay:slew,slain|weep:wept|creep:crept|cling:clung|fling:flung|swing:swung|sling:slung|wring:wrung|sting:stung|stride:strode|strive:strove|tread:trod,trodden|weave:wove,woven|steal:stole,stolen|freeze:froze,frozen|shrink:shrank,shrunk|sink:sank,sunk|stink:stank,stunk|spring:sprang,sprung|swear:swore,sworn|tear:tore,torn|hide:hid,hidden|bite:bit,bitten|blow:blew,blown|shake:shook,shaken|bind:bound|grind:ground|bend:bent|flee:fled|kneel:knelt|dwell:dwelt|teach:taught|fight:fought|hang:hung|dig:dug|slink:slunk|spin:spun|burn:burnt|man:men|woman:women|child:children|foot:feet|tooth:teeth|goose:geese|mouse:mice'
+  .split('|').forEach(r => { const [b, f] = r.split(':'); f.split(',').forEach(x => { IRR[x] = b; }); });
+
+function* forms(w) {
+  yield w;
+  if (IRR[w]) yield IRR[w];
+  if (w.endsWith("'s")) return;
+  w = w.replace(/in'$/, 'ing');
+  for (const x of ['ed', 'ing', 'es', 's', 'd', 'est', 'er']) {
+    if (!w.endsWith(x) || w.length <= x.length + 2) continue;
+    const s = w.slice(0, -x.length);
+    yield s;
+    yield s + 'e';
+    if (/([^aeiou])\1$/.test(s)) yield s.slice(0, -1);
+    if (s.endsWith('i')) yield s.slice(0, -1) + 'y';
+  }
+}
+const STOP = new Set("the a an and or but if of to in on at by for from with as is are was were be been being am it its he she they we you i him her them us me his hers their our your my that this these those there here not no so do does did had has have having will would could should can may might must shall than then when where who whom which what why how all any some one two up out into over under again very just also only don't didn't wasn't isn't can't couldn't wouldn't won't it's i'm he'd she'd they'd he's she's that's there's".split(' '));
+const normal = s => s.toLowerCase().replace(/[’‘]/g, "'");
+function keyFor(word) {
+  const w = normal(word);
+  if (w.length < 3 || STOP.has(w) || !known) return null;
+  let first = null;
+  for (const f of forms(w)) {
+    if (!known.keys.has(f)) continue;
+    // "walked" has a few kin of its own; "walk" has many. An inflected word goes to its root.
+    if (f !== w) return f;
+    first = f;
+    if (!IRR[w] && !/(ed|ing)$/.test(w)) return f;
+  }
+  return first;
+}
+
+// Give the new word the ending and capitals the old one wore.
+export function dress(neu, was, key, pos) {
+  const w = normal(was);
+  let out = neu;
+  if (w !== key) {
+    const dbl = /^[^aeiou]*[aeiou][^aeiouwxy]$/.test(neu) ? neu + neu.at(-1) : neu;
+    const past = w.endsWith('ed') || (IRR[w] === key && pos === 'verb');
+    if (pos === 'verb' && w.endsWith('ing')) out = (/[^eoy]e$/.test(neu) ? neu.slice(0, -1) : dbl) + 'ing';
+    else if (pos === 'verb' && past) out = neu.endsWith('e') ? neu + 'd' : /[^aeiou]y$/.test(neu) ? neu.slice(0, -1) + 'ied' : dbl + 'ed';
+    else if ((pos === 'verb' || pos === 'noun') && (w.endsWith('s') || (pos === 'noun' && IRR[w] === key))) out = /(s|x|z|ch|sh)$/.test(neu) ? neu + 'es' : /[^aeiou]y$/.test(neu) ? neu.slice(0, -1) + 'ies' : neu + 's';
+  }
+  const letters = was.replace(/[^\p{L}]/gu, '');
+  if (letters.length > 1 && letters === letters.toUpperCase()) return out.toUpperCase();
+  if (/^\p{Lu}/u.test(was)) return out[0].toUpperCase() + out.slice(1);
+  return out;
+}
+
+// ---------------------------------------------------------------- the mode
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const button = (text, cls, fn) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = fn; return b; };
+const WORD = /\p{L}+(?:[’'‘]\p{L}+)*/gu;
+const canPaint = typeof Highlight === 'function' && !!globalThis.CSS?.highlights;
+
+export function createAbsolam({ app, before, toast, onLeave, onEnter }) {
+  let on = false, page = null, editor = null, mode = null;
+  let watcher = null, markT = null, asked = 0;
+  let target = null; // { node, start, word, key }
+  let swaps = 0;
+  const undo = []; // { before, after }: the page either side of each swap
+  const was = new Map(); // new word -> the word it replaced, for this session
+
+  const bar = el('section'); bar.id = 'absolam'; bar.hidden = true; bar.setAttribute('aria-label', 'Absolam mode');
+  const head = el('div', 'abs-head'), hint = el('span', 'abs-hint'), body = el('div', 'abs-body');
+  const undoBtn = button('Undo', 'btn ghost small', () => takeBack());
+  head.append(hint, undoBtn, button('Done', 'btn small', () => set(false)));
+  bar.append(head, body);
+  before.before(bar);
+
+  function paint(name, ranges) {
+    if (!canPaint) return;
+    if (ranges?.length) CSS.highlights.set(name, new Highlight(...ranges)); else CSS.highlights.delete(name);
+  }
+  const rangeOf = (node, start, len) => { const r = document.createRange(); r.setStart(node, start); r.setEnd(node, start + len); return r; };
+  const alive = t => t && t.node.isConnected && page?.contains(t.node) && t.node.data.slice(t.start, t.start + t.word.length) === t.word;
+
+  function idle() {
+    target = null;
+    body.replaceChildren();
+    bar.classList.remove('open');
+    hint.textContent = !known ? 'Fetching the word list…' : canPaint ? 'Tap an underlined word' : 'Tap a word';
+    paint('absolam-pick');
+    undoBtn.disabled = !canUndo();
+  }
+
+  function mark() {
+    clearTimeout(markT);
+    if (!on || !page || !known || !canPaint) return;
+    const ranges = [];
+    const walk = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
+    for (let n; (n = walk.nextNode());) {
+      if (n.parentElement.closest(LABELS)) continue;
+      for (const m of n.data.matchAll(WORD)) {
+        // A capital in mid-sentence is most likely a name.
+        if (/^\p{Lu}\p{Ll}/u.test(m[0]) && /[\p{L}\p{N},;][ \u00a0]$/u.test(n.data.slice(0, m.index))) continue;
+        if (keyFor(m[0])) ranges.push(rangeOf(n, m.index, m[0].length));
+      }
+    }
+    paint('absolam', ranges);
+  }
+
+  // The scene changed under us (a swap, or fresh text from another device).
+  function changed() {
+    clearTimeout(markT);
+    markT = setTimeout(() => {
+      if (target && !alive(target)) { idle(); hint.textContent = 'The scene was updated. Tap a word'; }
+      undoBtn.disabled = !canUndo();
+      mark();
+    }, 60);
+  }
+
+  function wordAt(x, y) {
+    const r = document.caretPositionFromPoint?.(x, y) ?? document.caretRangeFromPoint?.(x, y);
+    const node = r?.offsetNode ?? r?.startContainer, at = r?.offset ?? r?.startOffset;
+    if (node?.nodeType !== 3 || !page.contains(node) || node.parentElement.closest(LABELS)) return null;
+    for (const m of node.data.matchAll(WORD)) {
+      if (at < m.index || at > m.index + m[0].length) continue;
+      // The browser snaps a tap in the margin to the nearest letter; only count real hits.
+      const hit = [...rangeOf(node, m.index, m[0].length).getClientRects()].some(b => x > b.left - 6 && x < b.right + 6 && y > b.top - 8 && y < b.bottom + 8);
+      if (hit) return { node, start: m.index, word: m[0] };
+    }
+    return null;
+  }
+
+  async function onTap(e) {
+    if (!on || !getSelection().isCollapsed) return;
+    const t = wordAt(e.clientX, e.clientY);
+    if (!t) return idle();
+    const me = ++asked;
+    target = t;
+    paint('absolam-pick', [rangeOf(t.node, t.start, t.word.length)]);
+    hint.textContent = `“${t.word}”`;
+    try {
+      await openList();
+      const old = was.get(normal(t.word));
+      const key = keyFor(old || t.word);
+      const rows = key ? await entry(key) : null;
+      if (me !== asked || !on) return;
+      if (!alive(t)) return idle();
+      offer(t, key, rows || [], old);
+    } catch {
+      if (me !== asked || !on) return;
+      body.replaceChildren(el('p', 'abs-none', 'The word list isn’t on this device yet, and there’s no connection.'));
+      bar.classList.add('open');
+    }
+  }
+
+  function offer(t, key, rows, old) {
+    let group = 'All', kind = null;
+    const list = el('ul', 'abs-list'), chips = el('div', 'abs-chips');
+    const groups = Object.keys(GROUPS).filter(g => !GROUPS[g] || rows.some(r => GROUPS[g].includes(r[1])));
+    const kinds = Object.keys(KINDS).filter(k => rows.some(r => r[3] === k));
+    const shown = r => (!GROUPS[group] || GROUPS[group].includes(r[1])) && (!kind || r[3] === kind);
+    const chip = (text, lit, fn) => { const b = button(text, lit ? 'on' : '', () => { fn(); draw(); }); b.setAttribute('aria-pressed', lit); return b; };
+    const draw = () => {
+      const x = chips.scrollLeft;
+      chips.replaceChildren(
+        ...(groups.length > 2 ? groups.map(g => chip(g, g === group, () => { group = g; })) : []),
+        ...(kinds.length > 1 ? kinds.map(k => chip(KINDS[k], k === kind, () => { kind = kind === k ? null : k; })) : []));
+      const hits = rows.filter(shown);
+      if (!hits.length) list.replaceChildren(el('li', 'abs-none', 'None of that kind.'));
+      else list.replaceChildren(...hits.map(([w, reg, gloss, pos]) => {
+        const neu = dress(w, old || t.word, key, pos);
+        const li = el('li'), b = button('', 'abs-pick', () => swap(neu));
+        b.append(el('b', '', neu), el('em', '', `${REGISTER[reg] || reg} ${pos}${mode === 'songs' ? ` · ${syllables(neu)} syl.` : ''}`), el('span', '', gloss));
+        const more = el('a', 'abs-more', 'More');
+        more.href = HOME + encodeURIComponent(w); more.target = '_blank'; more.rel = 'noopener';
+        more.setAttribute('aria-label', `${w} in Absolam`);
+        li.append(b, more);
+        return li;
+      }));
+      chips.scrollLeft = x;
+    };
+    draw();
+    body.replaceChildren();
+    if (old) body.append(button(`Put back “${old}”`, 'btn ghost small abs-back', () => swap(old)));
+    if (rows.length) body.append(chips, list);
+    else if (!old) body.append(el('p', 'abs-none', 'No stranger words for this one.'));
+    if (mode === 'songs') hint.textContent = `“${t.word}” · ${syllables(t.word)} syl.`;
+    bar.classList.add('open');
+    body.scrollTop = 0;
+    // The panel takes room from the page; keep the tapped word in view.
+    requestAnimationFrame(() => {
+      const box = page?.closest('.scroller')?.getBoundingClientRect();
+      if (!box || !alive(t)) return;
+      const r = rangeOf(t.node, t.start, t.word.length).getBoundingClientRect();
+      if (r.bottom > box.bottom - 12 || r.top < box.top + 8) page.closest('.scroller').scrollBy({ top: r.top - box.top - box.height * 0.4 });
+    });
+  }
+
+  function swap(neu) {
+    const t = target;
+    if (!alive(t)) { idle(); toast('That word changed on another device. Tap it again.'); return; }
+    const before = page.innerHTML;
+    const lead = t.node.data.slice(0, t.start).match(/(?:^|\s)(an?)\s$/i)?.[1];
+    t.node.replaceData(t.start, t.word.length, neu);
+    if (mode) editor.mode?.decorate();
+    undo.push({ before, after: page.innerHTML });
+    if (undo.length > 50) undo.shift();
+    swaps++;
+    const old = was.get(normal(t.word));
+    was.delete(normal(t.word));
+    if (normal(neu) !== normal(old || '')) was.set(normal(neu), old || t.word);
+    editor.flush(); // saved on this device now, and synced on the usual schedule
+    idle();
+    hint.textContent = `${t.word} → ${neu}`;
+    const vowel = /^[aeiou]/i.test(neu);
+    if (lead && vowel !== (lead.length === 2)) toast(`Check the “${lead}” before “${neu}”.`);
+    mark();
+  }
+
+  const canUndo = () => !!page && undo.length > 0 && page.innerHTML === undo.at(-1).after;
+  function takeBack() {
+    if (!canUndo()) return false;
+    const sc = page.closest('.scroller'), top = sc?.scrollTop;
+    // While writing, keep the caret where it was rather than dropping it at the top.
+    const sel = getSelection(), typing = !on && page.contains(sel.anchorNode);
+    let at = 0;
+    if (typing) { const r = document.createRange(); r.setStart(page, 0); r.setEnd(sel.anchorNode, sel.anchorOffset); at = r.toString().length; }
+    page.innerHTML = undo.pop().before;
+    if (typing) {
+      const walk = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
+      let n = walk.nextNode();
+      while (n && at > n.data.length) { at -= n.data.length; const next = walk.nextNode(); if (!next) { at = n.data.length; break; } n = next; }
+      if (n) sel.collapse(n, Math.min(at, n.data.length));
+    }
+    if (sc) sc.scrollTop = top;
+    editor.flush();
+    if (on) { idle(); mark(); }
+    return true;
+  }
+
+  function lock() {
+    page.blur();
+    getSelection().removeAllRanges();
+    page.contentEditable = 'false';
+    page.addEventListener('click', onTap);
+    watcher = new MutationObserver(changed);
+    watcher.observe(page, { childList: true, characterData: true, subtree: true });
+  }
+  function release() {
+    clearTimeout(markT);
+    asked++;
+    watcher?.disconnect(); watcher = null;
+    paint('absolam'); paint('absolam-pick');
+    if (!page) return;
+    page.removeEventListener('click', onTap);
+    // The browser's own undo history remembers positions from before the swaps. Fresh nodes
+    // retire it, so an old undo can't land in the wrong place.
+    if (swaps) { const h = page.innerHTML; page.innerHTML = h; swaps = 0; }
+    page.contentEditable = 'true';
+  }
+
+  async function set(want) {
+    if (want === on) return;
+    on = want;
+    app.classList.toggle('absolam', on);
+    if (!on) {
+      release();
+      bar.hidden = true;
+      idle();
+      onLeave?.();
+      return;
+    }
+    editor?.flush();
+    if (page) lock();
+    bar.hidden = !page;
+    idle();
+    onEnter?.();
+    try {
+      await openList();
+      if (!on) return;
+      if (!target) idle();
+      mark();
+      stockUp();
+    } catch {
+      if (on) hint.textContent = 'The word list needs a connection the first time';
+    }
+  }
+
+  return {
+    get on() { return on; },
+    toggle: () => set(!on),
+    leave: () => set(false),
+    canUndo, takeBack,
+    // Escape closes the suggestions first, then the mode.
+    escape() { if (!on) return false; if (target) idle(); else set(false); return true; },
+    // Called whenever a scene opens; the mode carries across scenes until switched off.
+    attach(p, ed, m) {
+      page = p; editor = ed; mode = m; undo.length = 0; swaps = 0; was.clear();
+      if (on) { lock(); bar.hidden = false; idle(); mark(); }
+    },
+    detach() {
+      if (page && on) release();
+      page = editor = mode = null; undo.length = 0; swaps = 0;
+      bar.hidden = true;
+    },
+  };
+}

@@ -11,9 +11,10 @@ import * as importer from './importer.js';
 import * as files from './files.js';
 import { pdfjs } from './vendor.js';
 import { MODES, collectNames } from './modes.js';
+import { createAbsolam } from './absolam.js';
 
 // ---------------------------------------------------------------- settings
-const APP_VERSION = '2026.12.10-b';
+const APP_VERSION = '2026.12.23-a';
 const SETTINGS_KEY = 'faulkner.settings';
 const DEFAULTS = {
   theme: 'auto', font: 'courier', fontSize: 19, width: 680,
@@ -460,7 +461,7 @@ function moveToMenu(id, x, y) {
 
 // ---------------------------------------------------------------- selection & views
 function select(id) {
-  if (editor) { editor.destroy(); editor = null; }
+  if (editor) { absolam.detach(); editor.destroy(); editor = null; }
   selected = id;
   if (id) localStorage.setItem('faulkner.selected', id); else localStorage.removeItem('faulkner.selected');
   if (id && id !== 'trash') for (const a of store.ancestors(id)) expanded.add(a.id);
@@ -547,7 +548,8 @@ function renderEditor(it) {
   let namesCache = null, namesAt = 0;
   const projectDocs = () => { const p = store.projectOf(it.id); return p ? store.descendants(p.id).filter(d => d.type === 'doc' && !d.trashed) : []; };
   editor = mountEditor(page, it, {
-    settings: () => settings,
+    // Tapping a word in Absolam mode shouldn't make the page jump to typewriter position.
+    settings: () => (absolam.on ? { ...settings, typewriter: false } : settings),
     mode,
     names: () => {
       if (!mode || !MODES[mode].names) return [];
@@ -561,7 +563,8 @@ function renderEditor(it) {
     },
     onWords: delta => { addToday(delta); renderStatus(); if (!inspector.contains(document.activeElement)) renderInspectorSoon(); },
   });
-  if (!it.content && !matchMedia('(pointer: coarse)').matches) setTimeout(() => page.focus(), 30);
+  absolam.attach(page, editor, mode);
+  if (!it.content && !absolam.on && !matchMedia('(pointer: coarse)').matches) setTimeout(() => page.focus(), 30);
 }
 
 function viewMode(id) { return safeJSON(localStorage.getItem('faulkner.viewmode'))[id] || 'cork'; }
@@ -1142,7 +1145,7 @@ const syncHooks = {
         renderBinder(); renderCrumbs(); renderStatus();
         if (!inspector.contains(document.activeElement)) renderInspector();
       } else if (!app.classList.contains('mode-board') || !view.contains(document.activeElement)) {
-        if (editor) { editor.destroy(); editor = null; }
+        if (editor) { absolam.detach(); editor.destroy(); editor = null; }
         renderAll();
       } else renderBinder();
     }
@@ -1273,6 +1276,10 @@ function toggleFocus(force) {
 
 $('#toolbar').addEventListener('mousedown', e => { if (e.target.closest('button')) e.preventDefault(); });
 $('#toolbar').addEventListener('click', e => {
+  const cmd = e.target.closest('button')?.dataset.cmd;
+  if (cmd === 'absolam') { absolam.toggle(); return; }
+  if (cmd === 'undo' && absolam.canUndo()) { absolam.takeBack(); return; }
+  if (absolam.on && cmd !== 'typewriter') { if (e.target.closest('button')) toast('Typing is paused in Absolam mode. Press Done to write.', 2200); return; }
   const m = e.target.closest('#tb-mode button');
   if (m && editor?.mode) {
     if (m.dataset.el) { editor.mode.setCurrent(m.dataset.el); highlightElement(m.dataset.el); }
@@ -1292,6 +1299,8 @@ $('#toolbar').addEventListener('click', e => {
 
 addEventListener('keydown', e => {
   const mod = e.metaKey || e.ctrlKey;
+  if (e.key === 'Escape' && absolam.escape()) return;
+  if (mod && !e.shiftKey && e.key.toLowerCase() === 'z' && (absolam.on || e.target.id === 'page') && absolam.canUndo()) { e.preventDefault(); absolam.takeBack(); return; }
   if (e.key === 'Escape') { if (app.classList.contains('focus')) toggleFocus(false); hideMenu(); closeDrawers(); }
   if (mod && e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); toggleFocus(); }
   if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); editor?.flush(); store.flush(); runSync(); toast(sync.isConfigured() ? 'Saved & syncing.' : 'Saved on this device.', 1400); }
@@ -1349,6 +1358,20 @@ function claimWindow() {
   });
 }
 
+// ---------------------------------------------------------------- Absolam mode
+// Off every time Carver opens. Turning it on fetches the newest text first, and leaving it
+// syncs straight away, so a pass begun on one device is ready to pick up on another.
+const absolam = createAbsolam({
+  app, before: $('#statusbar'), toast,
+  onEnter: () => { setAbsolamButton(true); runSync(); },
+  onLeave: () => { setAbsolamButton(false); editor?.flush(); runSync(); },
+});
+function setAbsolamButton(on) {
+  const b = $('#toolbar [data-cmd="absolam"]');
+  b.classList.toggle('on', on);
+  b.setAttribute('aria-pressed', on);
+}
+
 // ---------------------------------------------------------------- boot
 async function boot() {
   hydrateIcons();
@@ -1366,4 +1389,4 @@ async function boot() {
 boot();
 
 // Exposed for debugging and tests.
-window.carver = { store, sync, select, runSync, radio, scene: () => scene };
+window.carver = { absolam, store, sync, select, runSync, radio, scene: () => scene };

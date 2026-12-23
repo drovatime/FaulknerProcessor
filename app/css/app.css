@@ -783,3 +783,37 @@ dialog.newproj .ask-body { max-height: min(86dvh, 900px); overflow-y: auto; padd
 .cmp-typeset.k-songs p.so-toc { display: flex; justify-content: space-between; gap: 1em; margin-top: .35em; }
 .cmp-typeset.k-songs .so-toc .pg { font-variant-numeric: tabular-nums; }
 .cmp-typeset .so-part { display: flex; align-items: center; justify-content: center; font-size: 1.4em; letter-spacing: .12em; text-transform: uppercase; }
+
+/* ---------------------------------------------------------------- Absolam mode */
+/* Underlines are painted with CSS highlights, never written into the page. */
+::highlight(absolam) { text-decoration: underline dotted; text-decoration-color: color-mix(in srgb, var(--accent) 60%, transparent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+::highlight(absolam-pick) { background-color: var(--accent); color: var(--accent-ink); }
+#toolbar button[data-cmd="absolam"] { font-family: 'VT323', monospace; font-size: 17px; position: sticky; right: -10px; margin-right: -10px; padding: 0 12px; background: var(--panel); border-left-color: var(--line); }
+#toolbar button[data-cmd="absolam"].on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.absolam #toolbar button:not([data-cmd="absolam"]):not([data-cmd="undo"]):not([data-cmd="typewriter"]) { opacity: .4; }
+.absolam .page { cursor: pointer; -webkit-touch-callout: none; }
+.absolam .sheet { background: color-mix(in srgb, var(--paper) 93%, var(--accent)); }
+#absolam { flex: none; display: flex; flex-direction: column; max-height: 46%; background: var(--panel); border-top: 2px solid var(--accent); }
+#absolam[hidden] { display: none; }
+.abs-head { display: flex; align-items: center; gap: 8px; padding: 6px 12px; }
+.abs-hint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 20px/1.2 'VT323', monospace; }
+.abs-head .btn { min-height: 36px; }
+.abs-head .btn:disabled { opacity: .4; }
+.abs-body { overflow-y: auto; padding: 0 12px; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.open .abs-body { padding-bottom: 8px; }
+.abs-chips { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding: 2px 0 6px; }
+.abs-chips button { flex: none; min-height: 36px; padding: 0 10px; font: 17px 'VT323', monospace; color: var(--ink); background: none; border: 2px solid var(--line); cursor: pointer; }
+.abs-chips button.on { background: var(--sel); border-color: var(--accent); }
+.abs-list { list-style: none; margin: 0; padding: 0; }
+.abs-list li { display: flex; align-items: stretch; border-top: 1px dashed var(--line); }
+.abs-pick { flex: 1; min-width: 0; min-height: 48px; padding: 8px 0; text-align: left; background: none; border: 0; cursor: pointer; color: var(--ink); font: 15px/1.35 'Literata', Georgia, serif; }
+.abs-pick b { font: 700 18px/1.2 'Courier Prime', monospace; overflow-wrap: anywhere; }
+.abs-pick em { margin-left: 8px; color: var(--accent); font-size: 14px; }
+.abs-pick span { display: block; color: var(--muted); }
+.abs-more { flex: none; display: flex; align-items: center; padding: 0 4px 0 14px; font-size: 14px; color: var(--accent); }
+.abs-none { margin: 4px 0 10px; color: var(--muted); }
+.abs-back { margin: 2px 0 8px; min-height: 36px; }
+@media (hover: hover) { .abs-pick:hover b { color: var(--accent); } }
+@media (max-width: 760px) { .absolam #window { display: none; } }
+#app.focus.absolam #toolbar { opacity: 1; }
+@media print { #absolam { display: none !important; } }
