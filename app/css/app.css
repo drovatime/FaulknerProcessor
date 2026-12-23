@@ -788,7 +788,9 @@ dialog.newproj .ask-body { max-height: min(86dvh, 900px); overflow-y: auto; padd
 /* Underlines are painted with CSS highlights, never written into the page. */
 ::highlight(absolam) { text-decoration: underline dotted; text-decoration-color: color-mix(in srgb, var(--accent) 60%, transparent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
 ::highlight(absolam-pick) { background-color: var(--accent); color: var(--accent-ink); }
-#toolbar button[data-cmd="absolam"] { font-family: 'VT323', monospace; font-size: 17px; position: sticky; right: -10px; margin-right: -10px; padding: 0 12px; background: var(--panel); border-left-color: var(--line); }
+#toolbar button[data-cmd="absolam"] { font-family: 'VT323', monospace; font-size: 17px; position: sticky; right: -10px; margin-right: -10px; padding: 0 12px; background: var(--panel); }
+/* Where the toolbar has to scroll, buttons fade out before the pinned one instead of being cut. */
+#toolbar button[data-cmd="absolam"]::before { content: ''; position: absolute; right: 100%; top: -2px; bottom: -2px; width: 22px; margin-right: 2px; background: linear-gradient(to right, transparent, var(--panel)); pointer-events: none; }
 #toolbar button[data-cmd="absolam"].on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .absolam #toolbar button:not([data-cmd="absolam"]):not([data-cmd="undo"]):not([data-cmd="typewriter"]) { opacity: .4; }
 .absolam .page { cursor: pointer; -webkit-touch-callout: none; }
@@ -814,6 +816,18 @@ dialog.newproj .ask-body { max-height: min(86dvh, 900px); overflow-y: auto; padd
 .abs-none { margin: 4px 0 10px; color: var(--muted); }
 .abs-back { margin: 2px 0 8px; min-height: 36px; }
 @media (hover: hover) { .abs-pick:hover b { color: var(--accent); } }
-@media (max-width: 760px) { .absolam #window { display: none; } }
+@media (max-width: 760px) {
+  .absolam #window { display: none; }
+  .tb-label { display: none; }
+  #toolbar button[data-cmd="typewriter"] { font-size: 21px; }
+}
+@media (max-width: 460px) {
+  #app:not(.ed-mode) #toolbar { gap: 0; padding: 4px 6px; }
+  #app:not(.ed-mode) #toolbar button:not([data-cmd="absolam"]) { min-width: 0; flex: 1 1 28px; padding: 0 2px; }
+  #app:not(.ed-mode) #toolbar .sep { margin: 0 2px; flex: none; }
+  #app:not(.ed-mode) #toolbar .spacer { display: none; }
+  #app:not(.ed-mode) #toolbar button[data-cmd="absolam"] { right: 0; margin: 0 0 0 4px; padding: 0 8px; }
+  #app:not(.ed-mode) #toolbar button[data-cmd="absolam"]::before { display: none; }
+}
 #app.focus.absolam #toolbar { opacity: 1; }
 @media print { #absolam { display: none !important; } }

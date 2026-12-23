@@ -116,4 +116,4 @@ Bundled libraries (Word import, zip/EPUB, PDF viewing) are in `app/vendor/`, wit
 `app/words/` is built from the [Absolam](https://github.com/drovatime/Absolam) dictionary by `tools/build-words.mjs`. It draws on
 WordNet 3.1 (© Princeton University), *Webster's Revised Unabridged Dictionary* (1913), the Moby Thesaurus (public domain), and word
 frequencies from [wordfreq](https://github.com/rspeer/wordfreq) by Robyn Speer (CC BY-SA 4.0).
-Tests: `node tests/e2e.mjs` and `node tests/absolam.mjs`.
+Tests: `node tests/e2e.mjs`, `node tests/absolam.mjs` and `node tests/toolbar.mjs`.
