@@ -158,6 +158,14 @@ check(!JSON.stringify(remoteItems()).match(/absolam/i), 'nothing about the mode 
 await B.reload(); await B.waitForSelector('#page');
 check(await B.locator('#absolam').isHidden(), 'reopening Carver starts with the mode off');
 
+// ---- Typewriter scrolling follows the caret, but holds still under a selected word
+await A.evaluate(() => { const n = document.querySelector('#page p:nth-child(12)').firstChild; document.querySelector('#page').focus(); document.querySelector('.scroller').scrollTop = 0; getSelection().setBaseAndExtent(n, 4, n, 9); document.querySelector('#page').click(); });
+await A.waitForTimeout(500);
+check(await A.evaluate(() => document.querySelector('.scroller').scrollTop) === 0, 'the page holds still while a word is selected');
+await A.evaluate(() => { getSelection().collapseToEnd(); document.querySelector('#page').click(); });
+await A.waitForTimeout(700);
+check(await A.evaluate(() => document.querySelector('.scroller').scrollTop) > 0, 'typewriter scrolling still follows the caret');
+
 // ---- Songs: syllables beside each word, labels left alone
 const song = await A.evaluate(() => {
   const s = window.carver.store, p = s.create({ type: 'project', title: 'Songs', kind: 'songs' }), m = s.create({ type: 'folder', parentId: p.id, role: 'manuscript', title: 'Songs' });

@@ -307,7 +307,10 @@ input[type=range] { accent-color: var(--accent); }
 .page blockquote { margin: 1em 2em; font-style: italic; }
 .page hr { border: 0; text-align: center; margin: 1.2em 0; height: 1.75em; }
 .page hr::after { content: '⁂'; color: var(--muted); }
-.page ::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+/* iPhones and iPads draw their own selection and suggestion highlights; styling them there can hide the word. */
+@supports not (-webkit-touch-callout: none) {
+  .page ::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+}
 .is-note .page { font-size: calc(var(--editor-size) * .9); }
 .is-note .page p { margin: 0 0 .5em; text-indent: 0; }
 

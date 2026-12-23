@@ -14,7 +14,7 @@ import { MODES, collectNames } from './modes.js';
 import { createAbsolam } from './absolam.js';
 
 // ---------------------------------------------------------------- settings
-const APP_VERSION = '2026.12.23-b';
+const APP_VERSION = '2026.12.23-c';
 const SETTINGS_KEY = 'faulkner.settings';
 const DEFAULTS = {
   theme: 'auto', font: 'courier', fontSize: 19, width: 680,

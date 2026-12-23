@@ -90,7 +90,8 @@ export function mountEditor(page, item, { settings, onKey, onWords, mode = null,
   function typewriterScroll() {
     if (!settings().typewriter) return;
     const sel = getSelection();
-    if (!sel.rangeCount) return;
+    // Hold still while a word is selected: phones do that under their spelling and grammar bubbles.
+    if (!sel.rangeCount || !sel.isCollapsed) return;
     const r = sel.getRangeAt(0).cloneRange();
     let rect = r.getClientRects()[0];
     if (!rect) {
