@@ -787,6 +787,7 @@ dialog.newproj .ask-body { max-height: min(86dvh, 900px); overflow-y: auto; padd
 /* ---------------------------------------------------------------- Absolam mode */
 /* Underlines are painted with CSS highlights, never written into the page. */
 ::highlight(absolam) { text-decoration: underline dotted; text-decoration-color: color-mix(in srgb, var(--accent) 60%, transparent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+::highlight(absolam-swapped) { text-decoration: underline solid; text-decoration-color: var(--accent-2); text-decoration-thickness: 2px; text-underline-offset: 3px; }
 ::highlight(absolam-pick) { background-color: var(--accent); color: var(--accent-ink); }
 #toolbar button[data-cmd="absolam"] { font-family: 'VT323', monospace; font-size: 17px; position: sticky; right: -10px; margin-right: -10px; padding: 0 12px; background: var(--panel); }
 /* Where the toolbar has to scroll, buttons fade out before the pinned one instead of being cut. */

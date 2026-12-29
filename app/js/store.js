@@ -1,7 +1,7 @@
 // In-memory model of the binder, persisted to IndexedDB.
 // Item shape (synced fields):
 //   id, type ('project'|'folder'|'doc'|'note'), parentId, order, title, content (html),
-//   synopsis, status, label, target, notes, role, trashed, snapshots[], createdAt, updatedAt
+//   synopsis, status, label, target, notes, role, trashed, snapshots[], swaps[] (word swaps that can be put back), createdAt, updatedAt
 // Local-only fields start with "_":  _sha (remote blob sha at last sync), _dirty, _rev, _deleted (tombstone),
 //   _base (the item exactly as it was at the last sync, used to merge edits from two devices)
 import { db } from './db.js';

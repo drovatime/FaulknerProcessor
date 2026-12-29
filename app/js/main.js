@@ -14,7 +14,7 @@ import { MODES, collectNames } from './modes.js';
 import { createAbsolam } from './absolam.js';
 
 // ---------------------------------------------------------------- settings
-const APP_VERSION = '2026.12.29-b';
+const APP_VERSION = '2026.12.29-c';
 const SETTINGS_KEY = 'faulkner.settings';
 const DEFAULTS = {
   theme: 'auto', font: 'courier', fontSize: 19, width: 680,
@@ -567,7 +567,12 @@ function renderEditor(it) {
     },
     onWords: delta => { addToday(delta); renderStatus(); if (!inspector.contains(document.activeElement)) renderInspectorSoon(); },
   });
-  absolam.attach(page, editor, mode);
+  absolam.attach(page, editor, mode, {
+    id: it.id,
+    swaps: () => store.get(it.id)?.swaps || [],
+    keep: list => store.update(it.id, { swaps: list }, { quiet: true }),
+    snapshot: () => autoSnapshot(it.id, 'Before word swaps'),
+  });
   if (!it.content && !absolam.on && !matchMedia('(pointer: coarse)').matches) setTimeout(() => page.focus(), 30);
 }
 
@@ -908,7 +913,7 @@ function renderInspector() {
     const note = await ask({ message: 'Name this snapshot (optional):', input: '', ok: 'Save snapshot' });
     if (note === null) return;
     const cur = store.get(it.id);
-    store.update(it.id, { snapshots: [...(cur.snapshots || []), { at: Date.now(), note, content: cur.content }].slice(-12) });
+    store.update(it.id, { snapshots: trimSnaps([...(cur.snapshots || []), { at: Date.now(), note, content: cur.content }]) });
     renderInspector();
     toast('Snapshot saved.');
   });
@@ -919,12 +924,25 @@ function renderInspector() {
     editor?.flush();
     const fresh = store.get(it.id);
     store.update(it.id, {
-      snapshots: [...fresh.snapshots, { at: Date.now(), note: 'Before restore', content: fresh.content }].slice(-12),
+      snapshots: trimSnaps([...fresh.snapshots, { at: Date.now(), note: 'Before restore', content: fresh.content }]),
       content: snap.content,
     });
     select(it.id);
     toast('Snapshot restored.');
   });
+}
+// Snapshots are capped. Ones Carver took by itself make way first, so they never push out the writer's own.
+const MAX_SNAPS = 12, MAX_AUTO = 3;
+function trimSnaps(list) {
+  const out = [...list];
+  for (let auto = out.filter(s => s.auto).length; auto > MAX_AUTO || (auto && out.length > MAX_SNAPS); auto--) out.splice(out.findIndex(s => s.auto), 1);
+  return out.slice(-MAX_SNAPS);
+}
+function autoSnapshot(id, note) {
+  const it = store.get(id), snaps = it?.snapshots || [];
+  if (!it || !it.content || snaps.some(s => s.content === it.content)) return; // already have this one
+  store.update(id, { snapshots: trimSnaps([...snaps, { at: Date.now(), note, content: it.content, auto: true }]) }, { quiet: true });
+  if (selected === id && !inspector.contains(document.activeElement)) renderInspectorSoon();
 }
 let inspT;
 function renderInspectorSoon() { clearTimeout(inspT); inspT = setTimeout(renderInspector, 400); }
