@@ -140,7 +140,7 @@ await tap(B, dark2); check(await B.locator('.abs-back').count() === 1, 'the orig
 await B.keyboard.press('Escape');
 
 // ---- Offline pass on the phone, handed over later
-await B.evaluate(files => new Promise(r => { const t = setInterval(async () => { const c = await caches.open('carver-words-3'); if ((await c.keys()).length >= files) { clearInterval(t); r(); } }, 100); }), FILES);
+await B.evaluate(files => new Promise(r => { const t = setInterval(async () => { const c = await caches.open('carver-words-4'); if ((await c.keys()).length >= files) { clearInterval(t); r(); } }, 100); }), FILES);
 await B.context().setOffline(true);
 await tap(B, 'afraid'); const afraid = await pick(B);
 check((await stored(B, id)).includes(afraid), `works with no signal, saved on the phone (afraid → ${afraid})`);
@@ -228,10 +228,10 @@ check(!(await stored(A, song)).includes('data-syl'), 'counts stay out of the sav
 
 // ---- Updating Carver leaves other apps' caches on the same address alone
 const C = await device('installed', { viewport: { width: 900, height: 700 }, serviceWorkers: 'allow' });
-await C.evaluate(async () => { for (const n of ['absolam-data', 'carver-v12', 'carver-words-3']) await caches.open(n); const r = await navigator.serviceWorker.getRegistration(); await r?.unregister(); await navigator.serviceWorker.register('sw.js?again'); });
+await C.evaluate(async () => { for (const n of ['absolam-data', 'carver-v12', 'carver-words-4']) await caches.open(n); const r = await navigator.serviceWorker.getRegistration(); await r?.unregister(); await navigator.serviceWorker.register('sw.js?again'); });
 await C.waitForFunction(async () => !(await caches.keys()).includes('carver-v12'), null, { polling: 200 });
 const kept = await C.evaluate(() => caches.keys());
-check(kept.includes('absolam-data') && kept.includes('carver-words-3'), `an update clears only Carver's old files (${kept.join(', ')})`);
+check(kept.includes('absolam-data') && kept.includes('carver-words-4'), `an update clears only Carver's old files (${kept.join(', ')})`);
 
 check(errors.length === 0, `no page errors ${errors.join(' | ')}`);
 await browser.close(); server.close();

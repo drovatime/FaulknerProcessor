@@ -9,7 +9,7 @@
 //    that word is still there: another device may have changed the scene in the meantime.
 import { syllables } from './modes.js';
 
-const WORDS = 'carver-words-3'; // cache name; raise it when app/words changes
+const WORDS = 'carver-words-4'; // cache name; raise it when app/words changes
 const HOME = 'https://drovatime.github.io/Absolam/#word-';
 const GROUPS = {
   All: null,
