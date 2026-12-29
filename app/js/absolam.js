@@ -7,6 +7,8 @@
 //    opening the mode can never look like an edit to the sync engine.
 //  - A swap changes one word, is saved through the editor like typing, and only happens if
 //    that word is still there: another device may have changed the scene in the meantime.
+//  - Each swap is remembered with the scene ({ now, was, pre, post }), so the first word can be
+//    put back days later or on another device. Looking never writes; only a swap does.
 import { syllables } from './modes.js';
 
 const WORDS = 'carver-words-4'; // cache name; raise it when app/words changes
@@ -166,8 +168,9 @@ export function createAbsolam({ app, before, toast, onLeave, onEnter }) {
   let watcher = null, markT = null, asked = 0;
   let target = null; // { node, start, word, key }
   let swaps = 0;
-  const undo = []; // { before, after }: the page either side of each swap
-  const was = new Map(); // new word -> the word it replaced, for this session
+  const undo = []; // { before, after, swaps }: the page either side of each swap, and the memory before it
+  let scene = null; // { swaps(), keep(list), snapshot() }: this scene's memory, kept by the app
+  const kept = new Set(); // scenes already snapshotted in this pass
 
   const bar = el('section'); bar.id = 'absolam'; bar.hidden = true; bar.setAttribute('aria-label', 'Absolam mode');
   const head = el('div', 'abs-head'), hint = el('span', 'abs-hint'), body = el('div', 'abs-body');
@@ -183,6 +186,35 @@ export function createAbsolam({ app, before, toast, onLeave, onEnter }) {
   const rangeOf = (node, start, len) => { const r = document.createRange(); r.setStart(node, start); r.setEnd(node, start + len); return r; };
   const alive = t => t && t.node.isConnected && page?.contains(t.node) && t.node.data.slice(t.start, t.start + t.word.length) === t.word;
 
+  // ---- remembering what each swapped word used to be
+  const REACH = 24, MEMORY = 300;
+  // The words either side, to tell a swapped "gloaming" from one that was always there.
+  function around(node, start, len) {
+    let block = node;
+    while (block.parentNode !== page) block = block.parentNode;
+    const r = document.createRange();
+    r.setStart(block, 0); r.setEnd(node, start);
+    const pre = r.toString();
+    r.setStart(node, start + len); r.setEnd(block, block.nodeType === 3 ? block.data.length : block.childNodes.length);
+    return { pre: pre.slice(-REACH), post: r.toString().slice(0, REACH) };
+  }
+  function likeness(a, b) {
+    let i = 0, j = 0;
+    while (i < Math.min(a.pre.length, b.pre.length) && a.pre.at(-1 - i) === b.pre.at(-1 - i)) i++;
+    while (j < Math.min(a.post.length, b.post.length) && a.post[j] === b.post[j]) j++;
+    return a.pre === b.pre && a.post === b.post ? Infinity : Math.max(i, j);
+  }
+  const countOf = word => [...page.textContent.matchAll(WORD)].filter(m => normal(m[0]) === word).length;
+  // The remembered swap behind this word, if there is one. The sentence around it may have been
+  // edited since, so a word that appears no more often than it was swapped in also counts.
+  function recall(t, list = scene?.swaps() || []) {
+    const word = normal(t.word), same = list.filter(s => normal(s.now) === word);
+    if (!same.length) return null;
+    const here = around(t.node, t.start, t.word.length);
+    const [best, score] = same.map(s => [s, likeness(s, here)]).sort((a, b) => b[1] - a[1])[0];
+    return score >= 6 || countOf(word) <= same.length ? best : null;
+  }
+
   function idle() {
     target = null;
     body.replaceChildren();
@@ -195,17 +227,19 @@ export function createAbsolam({ app, before, toast, onLeave, onEnter }) {
   function mark() {
     clearTimeout(markT);
     if (!on || !page || !known || !canPaint) return;
-    const ranges = [];
+    const ranges = [], swapped = [], list = scene?.swaps() || [], news = new Set(list.map(s => normal(s.now)));
     const walk = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
     for (let n; (n = walk.nextNode());) {
       if (n.parentElement.closest(LABELS)) continue;
       for (const m of n.data.matchAll(WORD)) {
+        if (news.has(normal(m[0])) && recall({ node: n, start: m.index, word: m[0] }, list)) { swapped.push(rangeOf(n, m.index, m[0].length)); continue; }
         // A capital in mid-sentence is most likely a name.
         if (/^\p{Lu}\p{Ll}/u.test(m[0]) && /[\p{L}\p{N},;][ \u00a0]$/u.test(n.data.slice(0, m.index))) continue;
         if (keyFor(m[0])) ranges.push(rangeOf(n, m.index, m[0].length));
       }
     }
     paint('absolam', ranges);
+    paint('absolam-swapped', swapped);
   }
 
   // The scene changed under us (a swap, or fresh text from another device).
@@ -241,7 +275,7 @@ export function createAbsolam({ app, before, toast, onLeave, onEnter }) {
     hint.textContent = `“${t.word}”`;
     try {
       await openList();
-      const old = was.get(normal(t.word));
+      const old = recall(t)?.was;
       const key = keyFor(old || t.word);
       const rows = key ? [...await entry(key)] : null;
       // struck: words that are already in its tense go first, then those of its root
@@ -330,16 +364,19 @@ export function createAbsolam({ app, before, toast, onLeave, onEnter }) {
   function swap(neu) {
     const t = target;
     if (!alive(t)) { idle(); toast('That word changed on another device. Tap it again.'); return; }
+    editor.flush();
+    if (!kept.has(scene.id)) { kept.add(scene.id); scene.snapshot(); } // the scene as it was before this pass
+    const list = scene.swaps(), record = recall(t, list);
     const before = page.innerHTML;
     const lead = t.node.data.slice(0, t.start).match(/(?:^|\s)(an?)\s$/i)?.[1];
     t.node.replaceData(t.start, t.word.length, neu);
     if (mode) editor.mode?.decorate();
-    undo.push({ before, after: page.innerHTML });
+    undo.push({ before, after: page.innerHTML, swaps: list });
     if (undo.length > 50) undo.shift();
     swaps++;
-    const old = was.get(normal(t.word));
-    was.delete(normal(t.word));
-    if (normal(neu) !== normal(old || '')) was.set(normal(neu), old || t.word);
+    const first = record?.was || t.word, rest = list.filter(s => s !== record);
+    if (normal(neu) !== normal(first)) rest.push({ now: neu, was: first, ...around(t.node, t.start, neu.length) });
+    scene.keep(rest.slice(-MEMORY));
     editor.flush(); // saved on this device now, and synced on the usual schedule
     idle();
     hint.textContent = `${t.word} → ${neu}`;
@@ -356,7 +393,9 @@ export function createAbsolam({ app, before, toast, onLeave, onEnter }) {
     const sel = getSelection(), typing = !on && page.contains(sel.anchorNode);
     let at = 0;
     if (typing) { const r = document.createRange(); r.setStart(page, 0); r.setEnd(sel.anchorNode, sel.anchorOffset); at = r.toString().length; }
-    page.innerHTML = undo.pop().before;
+    const last = undo.pop();
+    page.innerHTML = last.before;
+    scene.keep(last.swaps);
     if (typing) {
       const walk = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
       let n = walk.nextNode();
@@ -381,7 +420,7 @@ export function createAbsolam({ app, before, toast, onLeave, onEnter }) {
     clearTimeout(markT);
     asked++;
     watcher?.disconnect(); watcher = null;
-    paint('absolam'); paint('absolam-pick');
+    paint('absolam'); paint('absolam-swapped'); paint('absolam-pick');
     if (!page) return;
     page.removeEventListener('click', onTap);
     // The browser's own undo history remembers positions from before the swaps. Fresh nodes
@@ -402,6 +441,7 @@ export function createAbsolam({ app, before, toast, onLeave, onEnter }) {
       return;
     }
     editor?.flush();
+    kept.clear();
     if (page) lock();
     bar.hidden = !page;
     idle();
@@ -425,13 +465,13 @@ export function createAbsolam({ app, before, toast, onLeave, onEnter }) {
     // Escape closes the suggestions first, then the mode.
     escape() { if (!on) return false; if (target) idle(); else set(false); return true; },
     // Called whenever a scene opens; the mode carries across scenes until switched off.
-    attach(p, ed, m) {
-      page = p; editor = ed; mode = m; undo.length = 0; swaps = 0; was.clear();
+    attach(p, ed, m, memory) {
+      page = p; editor = ed; mode = m; scene = memory; undo.length = 0; swaps = 0;
       if (on) { lock(); bar.hidden = false; idle(); mark(); }
     },
     detach() {
       if (page && on) release();
-      page = editor = mode = null; undo.length = 0; swaps = 0;
+      page = editor = mode = scene = null; undo.length = 0; swaps = 0;
       bar.hidden = true;
     },
   };

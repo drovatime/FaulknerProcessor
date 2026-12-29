@@ -115,6 +115,8 @@ const HEADINGS = {
   number: '1',
   none: 'No headings',
 };
+const NO_PRINT = 'PDF export opens your browser’s print dialog, which this preview can’t do. It works in the installed app.';
+const NO_DOWNLOAD = 'Downloads are blocked in this preview, but the file was built successfully. It will download in the installed app.';
 const EXPORT_LABEL = { docx: 'Word (.docx)', pdf: 'PDF', epub: 'EPUB', md: 'Markdown', txt: 'Text', fountain: 'Fountain', fdx: 'Final Draft (.fdx)' };
 const SCRIPT_KINDS = ['screenplay', 'play', 'songs'];
 const presetsFor = kind => Object.entries(PRESETS).filter(([, p]) => (p.for || 'fiction') === kind);
@@ -278,7 +280,7 @@ function buildFlow(cfg, L, chapters) {
     }
   }
 
-  const drop = P.kind === 'manuscript' ? box.h / 3 - 24 : P.kind === 'ebook' ? box.h * 0.08 : box.h * 0.2;
+  const drop = o.single ? 0 : P.kind === 'manuscript' ? box.h / 3 - 24 : P.kind === 'ebook' ? box.h * 0.08 : box.h * 0.2;
   const singleShort = P.kind === 'manuscript' && o.shortStory && chapters.length <= 1;
   chapters.forEach((ch, ci) => {
     if (!singleShort) {
@@ -289,7 +291,7 @@ function buildFlow(cfg, L, chapters) {
         const d = el(`${hp.num ? `<div class="ch-num">${esc(hp.num)}</div>` : ''}${hp.title ? `<div class="ch-title">${esc(hp.title)}</div>` : ''}`, 'chapter-head', 'chapter');
         d.style.setProperty('--drop', `${o.shortStory && ci === 0 ? 0 : drop}px`);
         flow.push({ el: d });
-      } else {
+      } else if (!o.single) {
         const d = el('', 'chapter-head empty', 'chapter');
         d.style.setProperty('--drop', `${drop}px`);
         flow.push({ el: d });
@@ -656,7 +658,7 @@ function buildScriptFlow(cfg, L, entries, pageOf) {
       }
     } else {
       if (!first) brk();
-      add('p', 'so-title keep nosplit', esc(e.title), { 'data-kind': 'chapter', 'data-song': String(songIndex++) });
+      if (e.title) add('p', 'so-title keep nosplit', esc(e.title), { 'data-kind': 'chapter', 'data-song': String(songIndex++) });
       let gap = false;
       for (const b of blocks) {
         if (b.el === 'so-sec' || b.el === 'heading') { if (o.sections) add('p', 'so-sec keep nosplit', b.html); gap = false; continue; }
@@ -761,15 +763,16 @@ ${tp.join('\n')}
 
 function scriptText(cfg, entries, kind, md = false) {
   const m = cfg.meta;
-  const out = [md ? `# ${m.title || 'Untitled'}` : (m.title || 'Untitled').toUpperCase()];
-  if (m.author) out.push(md ? `*by ${m.author}*` : `by ${m.author}`);
+  const single = cfg.opts.single; // one scene: the caller adds its own title line
+  const out = single ? [] : [md ? `# ${m.title || 'Untitled'}` : (m.title || 'Untitled').toUpperCase()];
+  if (m.author && !single) out.push(md ? `*by ${m.author}*` : `by ${m.author}`);
   out.push('');
   const marks = md ? { b: '**', i: '*', u: '_' } : { b: '', i: '', u: '' };
   for (const e of entries) {
     if (e.kind === 'folder') { if (e.depth === 0) out.push('', md ? `## ${e.title}` : e.title.toUpperCase(), ''); continue; }
     const blocks = scriptBlocks(e.html, kind);
     if (kind === 'songs') {
-      out.push('', md ? `### ${e.title}` : e.title, '');
+      if (!single) out.push('', md ? `### ${e.title}` : e.title, '');
       for (const b of blocks) {
         if (b.el === 'so-sec' || b.el === 'heading') out.push(md ? `*[${b.text.trim()}]*` : `[${b.text.trim()}]`);
         else out.push(markOf(b.html, marks).trim() + (md ? '  ' : ''));
@@ -826,7 +829,10 @@ async function scriptDocx(cfg, L, entries) {
       continue;
     }
     const blocks = scriptBlocks(e.html, P.kind);
-    if (P.kind === 'play') {
+    if (P.kind === 'screenplay') {
+      const style = { 'sp-scene': 'SpScene', 'sp-char': 'SpCharacter', 'sp-paren': 'SpParenthetical', 'sp-dial': 'SpDialogue', 'sp-trans': 'SpTransition' };
+      for (const b of blocks) if (b.text.trim()) body.push(P_(style[b.el] || 'SpAction', R(b.html)));
+    } else if (P.kind === 'play') {
       if (o.sceneTitles) body.push(P_('SceneHead', T_(e.title)));
       for (let i = 0; i < blocks.length; i++) {
         const b = blocks[i];
@@ -839,7 +845,7 @@ async function scriptDocx(cfg, L, entries) {
         else if (b.el !== 'break' && b.text.trim()) body.push(P_('Continued', R(b.html)));
       }
     } else {
-      body.push(P_('SongTitle', T_(e.title), first ? '' : '<w:pageBreakBefore/>'));
+      if (e.title) body.push(P_('SongTitle', T_(e.title), first ? '' : '<w:pageBreakBefore/>'));
       for (const b of blocks) {
         if (b.el === 'so-sec' || b.el === 'heading') { if (o.sections) body.push(P_('SongSection', R(b.html))); }
         else if (!b.text.trim()) body.push(P_('Lyric', ''));
@@ -864,6 +870,12 @@ async function scriptDocx(cfg, L, entries) {
     ${st('SongTitle', 'Song Title', '<w:keepNext/><w:spacing w:after="360"/><w:outlineLvl w:val="0"/>', `<w:b/><w:sz w:val="${Math.round(sz * 1.4)}"/>`)}
     ${st('SongSection', 'Song Section', '<w:keepNext/><w:spacing w:before="200" w:after="40"/>', '<w:i/><w:smallCaps/>')}
     ${st('Lyric', 'Lyric Line', '')}
+    ${st('SpScene', 'Screenplay Scene Heading', '<w:keepNext/><w:spacing w:before="480"/>', '<w:caps/>')}
+    ${st('SpAction', 'Screenplay Action', '<w:spacing w:before="240"/>')}
+    ${st('SpCharacter', 'Screenplay Character', '<w:keepNext/><w:spacing w:before="240"/><w:ind w:left="3168"/>', '<w:caps/>')}
+    ${st('SpParenthetical', 'Screenplay Parenthetical', '<w:keepNext/><w:ind w:left="2304" w:right="3456"/>')}
+    ${st('SpDialogue', 'Screenplay Dialogue', '<w:ind w:left="1440" w:right="2160"/>')}
+    ${st('SpTransition', 'Screenplay Transition', '<w:spacing w:before="240"/><w:jc w:val="right"/>', '<w:caps/>')}
   </w:styles>`;
   const footer = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ${NS}><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:ftr>`;
   const T = 1440;
@@ -916,8 +928,8 @@ export function openCompile(rootId, deps) {
   relayout();
 }
 
-function opts() {
-  const { cfg } = state;
+const opts = () => optsFor(state.cfg);
+function optsFor(cfg) {
   const P = PRESETS[cfg.preset];
   const base = {
     trim: P.trim, font: P.font, size: P.size, leading: P.leading, sceneBreak: P.sceneBreak, heading: P.heading,
@@ -932,14 +944,19 @@ function persist() {
   store.update(state.projectId, { compile: { preset: cfg.preset, meta: cfg.meta, optsBy: cfg.optsBy } }, { quiet: true });
 }
 
+// Resolves once the typefaces are known to the page (or right away-ish when offline).
+let fontsReady = null;
 function ensureFonts() {
-  if (!document.querySelector('link[data-cmp-fonts]')) {
+  fontsReady ||= new Promise(resolve => {
     const l = document.createElement('link');
     l.rel = 'stylesheet';
     l.href = FONT_CSS;
     l.dataset.cmpFonts = '1';
+    l.onload = l.onerror = resolve;
+    setTimeout(resolve, 3000);
     document.head.appendChild(l);
-  }
+  });
+  return fontsReady;
 }
 
 function close() {
@@ -1161,8 +1178,8 @@ async function doExport(kind) {
   const preview = window.CARVER_PREVIEW;
   try {
     if (kind === 'pdf') {
-      if (preview) { state.deps.toast('PDF export opens your browser’s print dialog, which this preview can’t do. It works in the installed app.', 6000); return; }
-      printPdf();
+      if (preview) { state.deps.toast(NO_PRINT, 6000); return; }
+      printPdf({ L, pages: state.pages, toast: state.deps.toast }, name);
       return;
     }
     let blob;
@@ -1172,30 +1189,100 @@ async function doExport(kind) {
     else if (kind === 'md') blob = new Blob([toMarkdown(cfg, chapters)], { type: 'text/markdown' });
     else blob = new Blob([toText(cfg, chapters)], { type: 'text/plain' });
     state.deps.download(`${name}.${kind}`, blob);
-    state.deps.toast(preview ? 'Downloads are blocked in this preview, but the file was built successfully. It will download in the installed app.' : `Exported ${EXPORT_LABEL[kind]}.`, preview ? 6000 : 3000);
+    state.deps.toast(preview ? NO_DOWNLOAD : `Exported ${EXPORT_LABEL[kind]}.`, preview ? 6000 : 3000);
   } catch (e) {
     console.error(e);
     state.deps.toast(`Export failed: ${e.message}`);
   }
 }
 
-function printPdf() {
-  const L = state.L;
-  document.getElementById('print-root')?.remove();
+let endPrint = null;
+function printPdf({ L, pages, toast }, fileName) {
+  endPrint?.();
   const root = document.createElement('div');
   root.id = 'print-root';
   root.className = `cmp-typeset ${typesetClass(L)}`;
   applyTypeVars(root, L);
-  root.innerHTML = `<style>@page { size: ${L.w}in ${L.h}in; margin: 0; }</style>` + state.pages.map(pg => pageHtml(pg, L)).join('');
+  root.innerHTML = `<style>@page { size: ${L.w}in ${L.h}in; margin: 0; }</style>` + pages.map(pg => pageHtml(pg, L)).join('');
   document.body.appendChild(root);
   document.body.classList.add('printing');
-  const done = () => { document.body.classList.remove('printing'); root.remove(); removeEventListener('afterprint', done); };
+  const appTitle = document.title;
+  if (fileName) document.title = fileName; // browsers suggest the page title as the PDF's file name
+  const done = endPrint = () => {
+    endPrint = null;
+    document.body.classList.remove('printing');
+    document.title = appTitle;
+    root.remove();
+    removeEventListener('afterprint', done);
+  };
   addEventListener('afterprint', done);
   document.fonts.ready.then(() => {
     window.print();
-    setTimeout(() => { if (!matchMedia('print').matches) done(); }, 1500);
+    // Phones return from print() at once and may never say when they finish. The pages are
+    // invisible on screen, so leave them in place long enough for the print sheet to use them.
+    setTimeout(() => { if (endPrint === done) done(); }, 60000);
   });
-  state.deps.toast('Choose “Save as PDF” as the printer. Set margins to None and turn off headers and footers.', 7000);
+  toast('Choose “Save as PDF” as the printer. Set margins to None and turn off headers and footers.', 7000);
+}
+
+// ---- one scene, song or note: straight to a file, without the compile window
+const QUICK_PRESET = { screenplay: 'screenplay', play: 'play', songs: 'lyrics' };
+const DEFAULT_TITLE = /^(new (scene|song|note|character|place)|untitled)$/i;
+
+function proseText(html, sceneBreak, gap = '\n\n') {
+  return blocksOf(html).map(b => (b.tag === 'scene' ? sceneBreak : markOf(b.html, { b: '', i: '', u: '' }).trim())).join(gap);
+}
+function screenplayText(html) {
+  const out = [];
+  for (const b of scriptBlocks(html, 'screenplay')) {
+    const t = markOf(b.html, { b: '', i: '', u: '' }).trim();
+    if (!t) continue;
+    if (b.el !== 'sp-dial' && b.el !== 'sp-paren') out.push('');
+    out.push(['sp-scene', 'sp-char', 'sp-trans'].includes(b.el) ? t.toUpperCase() : t);
+  }
+  return out.join('\n').trim();
+}
+
+// format: 'txt' | 'docx' | 'pdf'. mode: the document's writing mode, or null for prose.
+export async function exportOne(id, format, { mode = null, toast, download }) {
+  const it = store.get(id);
+  const project = store.projectOf(id);
+  const html = sanitize(it?.content || '');
+  if (!store.plainText(html).trim()) { toast('There’s nothing written here to export yet.'); return; }
+  if (format === 'pdf' && window.CARVER_PREVIEW) { toast(NO_PRINT, 6000); return; }
+  try {
+    // A placeholder name like “New Scene” isn't a title, so it isn't printed.
+    const title = DEFAULT_TITLE.test(it.title.trim()) ? '' : it.title.trim();
+    const name = title ? slug(title) : `${slug(project?.title)}-${slug(it.title)}`;
+    const preset = QUICK_PRESET[mode] || 'reading';
+    // Page size, typeface and spacing follow what was last chosen for this format in Compile.
+    const cfg = { preset, meta: { title, author: '' }, optsBy: project?.compile?.optsBy || {} };
+    cfg.opts = {
+      ...optsFor(cfg), single: true, heading: title ? 'title' : 'none', sceneTitles: !!title,
+      titlePage: false, copyrightPage: false, cast: false, contents: false, sections: true,
+    };
+    const L = layoutFor(cfg);
+    const chapters = [{ id, title, scenes: [html], included: true }];
+    const entries = [{ kind: 'doc', title, html, depth: 0 }];
+
+    if (format === 'txt') {
+      const body = mode === 'screenplay' ? screenplayText(html) : mode ? scriptText(cfg, entries, mode).trim() : proseText(html, cfg.opts.sceneBreak);
+      download(`${name}.txt`, new Blob([`${title && mode !== 'screenplay' ? `${title}\n\n` : ''}${body}\n`], { type: 'text/plain;charset=utf-8' }));
+    } else if (format === 'docx') {
+      download(`${name}.docx`, mode ? await scriptDocx(cfg, L, entries) : await buildDocx(cfg, L, chapters, 0));
+    } else {
+      await ensureFonts();
+      try { for (const st of ['', 'italic ', 'bold ']) await document.fonts.load(`${st}${cfg.opts.size}pt "${L.font.load}"`); } catch { /* fallback font */ }
+      const { flow } = mode ? buildScriptFlow(cfg, L, entries) : buildFlow(cfg, L, chapters);
+      const pages = decorate(await paginate(cfg, L, flow, () => false), cfg, L);
+      printPdf({ L, pages, toast }, name);
+      return;
+    }
+    toast(window.CARVER_PREVIEW ? NO_DOWNLOAD : `Exported ${name}.${format}`, window.CARVER_PREVIEW ? 6000 : 3000);
+  } catch (e) {
+    console.error(e);
+    toast(`Export failed: ${e.message}`);
+  }
 }
 
 // ---- shared text helpers
@@ -1239,7 +1326,7 @@ function toText(cfg, chapters) {
   const m = cfg.meta;
   return `${(m.title || 'Untitled').toUpperCase()}\n${m.author ? `by ${m.author}\n` : ''}\n` + chapters.map((ch, i) => {
     const h = chapterLabel(cfg, i, ch);
-    return (h ? `\n${h.toUpperCase()}\n\n` : '') + ch.scenes.map(s => store.plainText(s).replace(/\n{2,}/g, '\n').trim()).filter(Boolean).join(`\n\n${cfg.opts.sceneBreak}\n\n`);
+    return (h ? `\n${h.toUpperCase()}\n\n` : '') + ch.scenes.map(s => proseText(s, `\n${cfg.opts.sceneBreak}\n`, '\n').trim()).filter(Boolean).join(`\n\n${cfg.opts.sceneBreak}\n\n`);
   }).join('\n\n') + '\n';
 }
 
@@ -1314,14 +1401,14 @@ async function buildDocx(cfg, L, chapters, words) {
     if (!single) {
       const hp = headingParts(o.heading, ci, ch.title) || { num: '', title: '' };
       const shortFirst = ms && o.shortStory && ci === 0;
-      const pb = !shortFirst && !(ci === 0 && body.length && (body[body.length - 1] === pageBreak || body[body.length - 1] === FRONT_END));
+      const pb = !o.single && !shortFirst && !(ci === 0 && body.length && (body[body.length - 1] === pageBreak || body[body.length - 1] === FRONT_END));
       // Drop the chapter opening down the page with blank lines (honored by Word, Pages, LibreOffice and Google Docs).
-      const blanks = shortFirst ? 1 : ms ? 6 : 4;
+      const blanks = o.single ? 0 : shortFirst ? 1 : ms ? 6 : 4;
       for (let k = 0; k < blanks; k++) body.push(P_('BodyFirst', '', k === 0 && pb ? '<w:pageBreakBefore/>' : ''));
       const first = '';
       if (hp.num) body.push(P_('ChapterNum', T_(hp.num), first));
       if (hp.title) body.push(P_('Chapter', T_(hp.title), hp.num ? '' : first));
-      if (!hp.num && !hp.title) body.push(P_('Chapter', '', first));
+      if (!hp.num && !hp.title && !o.single) body.push(P_('Chapter', '', first));
     }
     let firstPara = true;
     ch.scenes.forEach((html, si) => {

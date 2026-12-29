@@ -787,6 +787,7 @@ dialog.newproj .ask-body { max-height: min(86dvh, 900px); overflow-y: auto; padd
 /* ---------------------------------------------------------------- Absolam mode */
 /* Underlines are painted with CSS highlights, never written into the page. */
 ::highlight(absolam) { text-decoration: underline dotted; text-decoration-color: color-mix(in srgb, var(--accent) 60%, transparent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+::highlight(absolam-swapped) { text-decoration: underline solid; text-decoration-color: var(--accent-2); text-decoration-thickness: 2px; text-underline-offset: 3px; }
 ::highlight(absolam-pick) { background-color: var(--accent); color: var(--accent-ink); }
 #toolbar button[data-cmd="absolam"] { font-family: 'VT323', monospace; font-size: 17px; position: sticky; right: -10px; margin-right: -10px; padding: 0 12px; background: var(--panel); }
 /* Where the toolbar has to scroll, buttons fade out before the pinned one instead of being cut. */
@@ -839,3 +840,6 @@ dialog.newproj .ask-body { max-height: min(86dvh, 900px); overflow-y: auto; padd
 .abs-words button { min-height: 40px; padding: 4px 12px; font: 16px/1.2 'Courier Prime', monospace; color: var(--ink); background: var(--paper); border: 2px solid var(--line); cursor: pointer; }
 .abs-words small { color: var(--muted); font: 15px 'VT323', monospace; }
 @media (hover: hover) { .abs-words button:hover { border-color: var(--accent); } }
+
+/* Export one scene from the inspector */
+.quick-export { display: flex; flex-wrap: wrap; gap: 6px; }

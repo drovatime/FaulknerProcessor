@@ -37,12 +37,13 @@ syncs your writing between devices through a private GitHub repository that you 
 
   You can choose the typeface, size, line spacing, chapter heading style, scene-break marker, title and copyright pages,
   a dedication, and which chapters to include.
+- **Quick export.** Save a single scene, song or note as text, Word or PDF from its **⋯ → Export…** menu or the inspector.
 - **Uploads.** Drop files onto any folder, or use **Upload**. Word (`.docx`), Markdown, text and HTML files become editable
   notes, and a file with several headings can be split into one note per heading. PDFs and images are kept as attachments
   you can view in the app. They sync too, and you can copy a PDF's text into a note.
 - **Absolam mode.** Press **Absolam** at the end of the toolbar for a pass over your language. Typing pauses, words with
   stranger kin are faintly underlined, and tapping one offers archaic, poetic, dialect and rare replacements to swap in,
-  with Undo beside them. Everyday synonyms sit below, and any word can be tapped for those. Songs show syllable counts too. It's off each time you open Carver, it belongs to the device
+  with Undo beside them. Swapped words get a solid underline and can be put back any time, even days later or on another device, and Carver snapshots the scene before the first swap of each pass. Everyday synonyms sit below, and any word can be tapped for those. Songs show syllable counts too. It's off each time you open Carver, it belongs to the device
   you turned it on with, and only the words you swap are saved and synced. Your prose is never sent anywhere to look words
   up. The word list (about 5 MB) downloads the first time you use the mode and then works offline.
 - **Backup.** You can download a full backup of your binder.
@@ -116,4 +117,4 @@ Bundled libraries (Word import, zip/EPUB, PDF viewing) are in `app/vendor/`, wit
 `app/words/` is built from the [Absolam](https://github.com/drovatime/Absolam) dictionary by `tools/build-words.mjs`. It draws on
 Open English WordNet 2026 (CC BY 4.0) and WordNet 3.1 (© Princeton University), *Roget's Thesaurus* (1911), the King James Bible, *Webster's Revised Unabridged Dictionary* (1913), the Moby Thesaurus (public domain), and word
 frequencies from [wordfreq](https://github.com/rspeer/wordfreq) by Robyn Speer (CC BY-SA 4.0).
-Tests: `node tests/e2e.mjs`, `node tests/absolam.mjs` and `node tests/toolbar.mjs`.
+Tests: `node tests/e2e.mjs`, `node tests/absolam.mjs`, `node tests/putback.mjs`, `node tests/quick-export.mjs` and `node tests/toolbar.mjs`.
