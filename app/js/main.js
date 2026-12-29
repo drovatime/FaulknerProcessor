@@ -6,7 +6,7 @@ import { createScene } from './scene.js';
 import { mountEditor, sanitize } from './editor.js';
 import * as sound from './sound.js';
 import * as radio from './radio.js';
-import { openCompile } from './compile.js';
+import { openCompile, exportOne } from './compile.js';
 import * as importer from './importer.js';
 import * as files from './files.js';
 import { pdfjs } from './vendor.js';
@@ -14,7 +14,7 @@ import { MODES, collectNames } from './modes.js';
 import { createAbsolam } from './absolam.js';
 
 // ---------------------------------------------------------------- settings
-const APP_VERSION = '2026.12.23-f';
+const APP_VERSION = '2026.12.29-a';
 const SETTINGS_KEY = 'faulkner.settings';
 const DEFAULTS = {
   theme: 'auto', font: 'courier', fontSize: 19, width: 680,
@@ -425,6 +425,10 @@ function itemMenu(id, x, y) {
   entries.push({ label: 'Duplicate', action: () => { const c = store.duplicate(id); if (c) select(c.id); } });
   if (it.type === 'doc' || it.type === 'note') {
     entries.push({ label: it.type === 'doc' ? 'Convert to note' : 'Convert to manuscript doc', action: () => { store.update(id, { type: it.type === 'doc' ? 'note' : 'doc' }); renderAll(); } });
+  }
+  if (it.type === 'doc' || it.type === 'note') {
+    entries.push('-');
+    entries.push({ label: 'Export…', icon: 'down', action: () => showMenu(x, y, QUICK_FORMATS.map(([f, label]) => ({ label, action: () => quickExport(id, f) }))) });
   }
   if (it.type === 'project') {
     const missing = SECTIONS.filter(r => !store.children(id).some(c => c.role === r));
@@ -864,6 +868,9 @@ function renderInspector() {
     <label class="field"><span>Notes</span><textarea data-f="notes" rows="7" placeholder="Margin notes, ideas, things to fix…">${esc(it.notes)}</textarea></label>
     ${inManuscript(it) ? `<label class="check"><input type="checkbox" data-include ${it.exclude ? '' : 'checked'}> Include in compile</label>` : ''}
     ${it.type === 'doc' || it.type === 'note' ? `
+      <div class="field"><span>Export just this ${it.type === 'note' ? 'note' : modeFor(it) === 'songs' ? 'song' : 'scene'}</span>
+        <div class="quick-export"><button class="btn ghost small" data-quick="txt">Text</button><button class="btn ghost small" data-quick="docx">Word</button><button class="btn ghost small" data-quick="pdf">PDF</button></div>
+      </div>
       <div class="field"><span>Snapshots</span>
         <button class="btn ghost small" data-snap>Take snapshot</button>
         <ul class="snaps">${snaps.map((s, i) => `<li><span>${new Date(s.at).toLocaleString()}${s.note ? ` · ${esc(s.note)}` : ''}</span><em>${fmt(store.countWords(s.content))} w</em><button class="btn ghost small" data-restore-snap="${snaps.length - 1 - i}">Restore</button></li>`).join('') || '<li class="muted">Save a copy of this text before a big revision.</li>'}</ul>
@@ -895,6 +902,7 @@ function renderInspector() {
     renderAll();
   });
   inspector.querySelector('[data-include]')?.addEventListener('change', e => store.update(it.id, { exclude: !e.target.checked }));
+  inspector.querySelectorAll('[data-quick]').forEach(b => b.onclick = () => quickExport(it.id, b.dataset.quick));
   inspector.querySelector('[data-snap]')?.addEventListener('click', async () => {
     editor?.flush();
     const note = await ask({ message: 'Name this snapshot (optional):', input: '', ok: 'Save snapshot' });
@@ -959,6 +967,13 @@ function download(name, data, type) {
   document.body.appendChild(a);
   a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+// One scene, song or note, straight to a file.
+const QUICK_FORMATS = [['txt', 'Plain text (.txt)'], ['docx', 'Word (.docx)'], ['pdf', 'PDF']];
+function quickExport(id, format) {
+  editor?.flush();
+  return exportOne(id, format, { mode: modeFor(store.get(id)), toast, download });
 }
 
 function compileMenu(id) {

@@ -37,6 +37,7 @@ syncs your writing between devices through a private GitHub repository that you 
 
   You can choose the typeface, size, line spacing, chapter heading style, scene-break marker, title and copyright pages,
   a dedication, and which chapters to include.
+- **Quick export.** Save a single scene, song or note as text, Word or PDF from its **⋯ → Export…** menu or the inspector.
 - **Uploads.** Drop files onto any folder, or use **Upload**. Word (`.docx`), Markdown, text and HTML files become editable
   notes, and a file with several headings can be split into one note per heading. PDFs and images are kept as attachments
   you can view in the app. They sync too, and you can copy a PDF's text into a note.
