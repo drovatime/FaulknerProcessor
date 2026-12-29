@@ -50,6 +50,17 @@ let r = await pdf('fiction');
 check(r.title === 'the-dock-at-dawn' && r.pages > 1 && r.real === r.pages && r.size.startsWith('612 x 792'), `fiction PDF: ${r.real} letter pages, named after the scene`);
 check(r.text.replace(/\s/g, '').includes('Fogcamein,slowly.“Notyet,”shesaid.') && !r.text.includes('NEIGHBOUR') && !r.text.includes('Copyright'), 'fiction PDF: the scene and no front matter');
 
+// ---- the whole project as text keeps breaks inside a scene as well as between scenes
+await P.click('#crumbs a >> nth=0');
+await P.evaluate(() => { const s = window.carver.store; const p = s.create({ type: 'project', title: 'Salt Road' }); const m = s.create({ type: 'folder', parentId: p.id, role: 'manuscript', title: 'M' }); const f = s.create({ type: 'folder', parentId: m.id, title: 'Chapter One' }); s.create({ type: 'doc', parentId: f.id, title: 'A', content: '<p>One.</p><p>Two.</p><hr><p>Three.</p>' }); s.create({ type: 'doc', parentId: f.id, title: 'B', content: '<p>Four.</p>' }); window.carver.select(p.id); });
+await P.click('[data-compile]');
+await P.click('input[name=preset][value=reading]');
+await P.waitForFunction(() => document.querySelector('[data-export=txt]') && /\d+ pages?/.test(document.querySelector('.cmp-info').textContent));
+const [whole] = await Promise.all([P.waitForEvent('download'), P.click('[data-export=txt]')]);
+const wholeText = fs.readFileSync(await whole.path(), 'utf8');
+check(wholeText.endsWith('One.\nTwo.\n\n⁂\n\nThree.\n\n⁂\n\nFour.\n'), `whole-project text keeps scene breaks (${JSON.stringify(wholeText)})`);
+await P.click('#compile [data-c=close]');
+
 // ---- untouched placeholder name isn't printed; unsaved typing is included
 await make(null, 'New Scene', '');
 await P.click('#page'); await P.keyboard.type('Just typed this.');

@@ -1229,8 +1229,8 @@ function printPdf({ L, pages, toast }, fileName) {
 const QUICK_PRESET = { screenplay: 'screenplay', play: 'play', songs: 'lyrics' };
 const DEFAULT_TITLE = /^(new (scene|song|note|character|place)|untitled)$/i;
 
-function proseText(html, sceneBreak) {
-  return blocksOf(html).map(b => (b.tag === 'scene' ? sceneBreak : markOf(b.html, { b: '', i: '', u: '' }).trim())).join('\n\n');
+function proseText(html, sceneBreak, gap = '\n\n') {
+  return blocksOf(html).map(b => (b.tag === 'scene' ? sceneBreak : markOf(b.html, { b: '', i: '', u: '' }).trim())).join(gap);
 }
 function screenplayText(html) {
   const out = [];
@@ -1326,7 +1326,7 @@ function toText(cfg, chapters) {
   const m = cfg.meta;
   return `${(m.title || 'Untitled').toUpperCase()}\n${m.author ? `by ${m.author}\n` : ''}\n` + chapters.map((ch, i) => {
     const h = chapterLabel(cfg, i, ch);
-    return (h ? `\n${h.toUpperCase()}\n\n` : '') + ch.scenes.map(s => store.plainText(s).replace(/\n{2,}/g, '\n').trim()).filter(Boolean).join(`\n\n${cfg.opts.sceneBreak}\n\n`);
+    return (h ? `\n${h.toUpperCase()}\n\n` : '') + ch.scenes.map(s => proseText(s, `\n${cfg.opts.sceneBreak}\n`, '\n').trim()).filter(Boolean).join(`\n\n${cfg.opts.sceneBreak}\n\n`);
   }).join('\n\n') + '\n';
 }
 
