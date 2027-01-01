@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Getting started with Carver</title>
-<meta name="description" content="Set up Carver, a writing app, with your own private vault. About fifteen minutes.">
+<meta name="description" content="Set up Carver, a writing app, with your own private vault. What it does and how to set it up.">
 <meta name="robots" content="noindex">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=Literata:opsz,wght@7..72,400;7..72,600&family=VT323&display=swap">
@@ -37,11 +37,17 @@ code, kbd { font: .92em 'Courier Prime', monospace; background: var(--tint); pad
 .note p:last-child { margin: 0; }
 dl { display: grid; grid-template-columns: minmax(7rem, max-content) 1fr; gap: 6px 18px; margin: 10px 0 16px; }
 dt { font-weight: 600; } dd { margin: 0; }
-.phone { float: right; width: 190px; margin: 4px 0 14px 24px; }
+.go a:last-child { margin-left: 14px; white-space: nowrap; }
+.duo { position: relative; padding: 0 5% 4% 0; }
+.duo .over { position: absolute; right: 0; bottom: 34px; width: 24%; box-shadow: 0 8px 26px #0006; }
+.part { font-size: 44px; margin: 52px 0 6px; }
+table { border-collapse: collapse; width: 100%; margin: 0 0 18px; }
+th, td { text-align: left; padding: 7px 12px 7px 0; border-bottom: 2px solid var(--line); vertical-align: top; }
+th { font: 21px/1.1 VT323, monospace; color: var(--muted); } td:last-child { font-style: italic; }
 details { border-top: 2px dashed var(--line); padding: 11px 0; }
 summary { cursor: pointer; font-weight: 600; }
 details p { margin: 8px 0 4px; }
-@media (max-width: 540px) { dl { grid-template-columns: 1fr; gap: 0; } dd { margin-bottom: 10px; } .phone { float: none; width: 200px; margin: 20px auto; } }
+@media (max-width: 540px) { dl { grid-template-columns: 1fr; gap: 0; } dd { margin-bottom: 10px; } }
 @media print { body { background: #fff; font-size: 12pt; } section { border: 0; padding: 0; } .btn { box-shadow: none; } details > * { display: block; } }
 </style>
 </head>
@@ -49,8 +55,64 @@ details p { margin: 8px 0 4px; }
 <main>
 <h1>Getting started with Carver</h1>
 <p class="lead">Carver is a writing app for novels, scripts, songs and poems, set in a cabin on a rainy coast. It’s free, it runs on phones, tablets and computers, and your writing stays yours.</p>
-<p><a class="btn" href="./">Open Carver</a></p>
-<figure><img src="guide/desk.webp" width="1600" height="929" alt="Carver on a computer: the binder on the left, a page of writing in the middle, and a pixel-art window over the sea above it."><figcaption>The binder is on the left, your page is in the middle, and the inspector is on the right.</figcaption></figure>
+<p class="go"><a class="btn" href="./">Open Carver</a> <a href="#setup">Skip to the setup</a></p>
+<figure class="duo"><img src="guide/desk.webp" width="1600" height="929" alt="Carver on a computer: the binder on the left, a page of writing in the middle, and a pixel-art window over the sea above it."><img class="over" src="guide/phone.webp" width="700" height="1192" alt="The same scene open in Carver on a phone."><figcaption>The same scene on a computer and a phone.</figcaption></figure>
+
+<section id="sync">
+<h2>One book, every device</h2><span class="time">Start on the couch, finish at the desk</span>
+<p>A line comes to you in a parking lot. You open Carver on your phone, write it into the scene where it belongs, and put the phone away. When you sit down at your computer that night, it’s already there, in the right chapter.</p>
+<ul>
+<li><b>There’s nothing to save, send or copy.</b> Carver sends your changes a few seconds after you pause, and picks up the latest whenever you open it.</li>
+<li><b>The whole book comes with you,</b> not just the page: every project, outline, character note, snapshot and index card.</li>
+<li><b>It works with no signal.</b> Write on a plane or out in the desert. Carver catches up when you’re back online.</li>
+<li><b>It won’t quietly overwrite you.</b> If you change the same scene on two devices before they’ve synced, Carver keeps both versions and lets you choose.</li>
+<li><b>It runs on nearly anything:</b> iPhone, iPad, Android, Mac and Windows, as many as you like.</li>
+</ul>
+</section>
+
+<section id="absolam">
+<h2>Absolam: the old words, one tap away</h2><span class="time">For readers of McCarthy, Melville, Faulkner and the King James Bible</span>
+<p>An ordinary thesaurus hears <i>desert</i> and offers you <i>wasteland</i>. Absolam offers you <i>jornada</i>.</p>
+<p>It’s built into the writing page. Turn it on and every word with stranger kin gets a faint underline. Tap one, and the old words come up from the bottom of the screen with their meanings. Tap the one you want, and it goes straight into your sentence.</p>
+<figure><img src="guide/absolam.webp" width="1290" height="1200" alt="Absolam mode with the word desert tapped. The panel offers jornada and playa, each with its meaning."></figure>
+<table>
+<thead><tr><th>You wrote</th><th>Absolam might offer</th></tr></thead>
+<tbody>
+<tr><td>ghost</td><td>revenant, eidolon</td></tr>
+<tr><td>dark</td><td>darkling, darksome, tenebrous</td></tr>
+<tr><td>evening</td><td>eventide, crepuscular</td></tr>
+<tr><td>throat</td><td>thrapple</td></tr>
+<tr><td>kill</td><td>smite</td></tr>
+<tr><td>wizard</td><td>thaumaturge</td></tr>
+</tbody>
+</table>
+<ul>
+<li><b>More than 40,000 uncommon words,</b> drawn from sources like Webster’s 1913 dictionary and Roget’s 1911 thesaurus. Each comes with a meaning.</li>
+<li><b>The writers you love are in there.</b> You’ll meet words recorded in <i>Blood Meridian</i>, <i>Suttree</i> and <i>Absalom, Absalom!</i>, hundreds that Melville, Milton and Shakespeare used, and over 1,200 from the King James Bible.</li>
+<li><b>You can narrow it down.</b> Show only King James, archaic, poetic, dialect or rare words, or the hand-picked ones <b>From the shelves</b>.</li>
+<li><b>It minds your grammar.</b> Swap a word in the past tense and the new one usually arrives in the past tense too.</li>
+<li><b>You can always change your mind.</b> Swapped words stay marked, and you can put the original back weeks later, even from another device.</li>
+<li><b>Plain words are there too,</b> for when the sentence wants less, not more.</li>
+<li><b>It never writes for you.</b> It opens the dictionary. You choose the word.</li>
+</ul>
+</section>
+
+<section id="why">
+<h2>Why Carver?</h2><span class="time">What you get, and what you don’t</span>
+<dl>
+<dt>It’s yours</dt><dd>Your writing lives on your devices and in your own account, not on a Carver server. There isn’t one.</dd>
+<dt>It’s free</dt><dd>No subscription, no ads, no locked features.</dd>
+<dt>It’s built for long work</dt><dd>Chapters, scenes, outlines, characters and research sit in one binder, so you’re never scrolling through a 300-page document to find a scene.</dd>
+<dt>It knows the form</dt><dd>Novels, screenplays, stage plays, and songs and poems each get their own kind of page. Scripts format themselves as you type.</dd>
+<dt>It finishes the job</dt><dd>Compile turns the book into a submission manuscript, a print-ready paperback, an eBook with a cover, or a script, and shows you the pages first.</dd>
+<dt>It’s a place to be</dt><dd>There’s a window over a rainy sea, typewriter keys, and a radio that plays jazz noir. Or turn it all off and have a blank page.</dd>
+<dt>It leaves your prose alone</dt><dd>No AI suggestions, and no grammar checker of its own telling you McCarthy needed more commas.</dd>
+</dl>
+<p><b>Where another app is better:</b> Carver is for one writer at a time. To write together live, or to trade tracked changes with an editor, export to Word and use Word or Google Docs for that part.</p>
+</section>
+
+<h2 class="part" id="setup">Setting it up</h2>
+<p>About ten minutes, once. You won’t need to know anything about GitHub.</p>
 
 <section id="try">
 <h2>Try it right now</h2><span class="time">1 minute, no account</span>
@@ -104,7 +166,6 @@ details p { margin: 8px 0 4px; }
 
 <section id="connect">
 <h2>Step 4: Install and connect</h2><span class="time">3 minutes</span>
-<figure class="phone"><img src="guide/phone.webp" width="700" height="1192" alt="Carver on a phone at night, with the writing page below the window."></figure>
 <h3>Install it</h3>
 <ul>
 <li><b>iPhone or iPad:</b> open Carver in <b>Safari</b>, tap <b>Share</b>, then <b>Add to Home Screen</b>. Leave <b>Open as Web App</b> on.</li>
@@ -148,7 +209,7 @@ details p { margin: 8px 0 4px; }
 <dt>Inspector</dt><dd>Press <b>ⓘ</b> for the title, synopsis, notes and word target. <b>Take snapshot</b> keeps a copy of a scene before a big change.</dd>
 <dt>Upload</dt><dd>Open a folder and press <b>Upload</b> to bring in Word or text files as editable pages, or to keep PDFs and pictures.</dd>
 <dt>Compile</dt><dd>Turns a whole project into a manuscript, paperback, eBook or script, with a preview.</dd>
-<dt>Absolam</dt><dd>Underlines words that have older, stranger relatives. Tap one to see replacements. Typing pauses until you press <b>Done</b>.</dd>
+<dt>Absolam</dt><dd>The button at the end of the toolbar. Tap underlined words to see replacements. Typing pauses until you press <b>Done</b>.</dd>
 <dt>Radio</dt><dd>Six quiet stations for the cabin. On an iPhone, check that silent mode is off.</dd>
 <dt>Settings</dt><dd>The gear also holds the theme, typeface, sounds, weather and time of day.</dd>
 </dl>
