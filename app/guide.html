@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Getting started with Carver</title>
+<meta name="description" content="Set up Carver, a writing app, with your own private vault. About fifteen minutes.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=Literata:opsz,wght@7..72,400;7..72,600&family=VT323&display=swap">
+<style>
+:root { --bg: #e6dfcf; --paper: #fcf9f1; --ink: #2a2925; --muted: #6a6357; --line: #cfc4ad; --accent: #2f6b5e; --accent-ink: #f4efe2; --warn: #b04a2e; --tint: #e4ede3; color-scheme: light; }
+@media (prefers-color-scheme: dark) { :root { --bg: #10181b; --paper: #1b2529; --ink: #ddd6c6; --muted: #95a1a0; --line: #2f4147; --accent: #6db3a0; --accent-ink: #0d1517; --warn: #e58c66; --tint: #20322f; color-scheme: dark; } }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 18px/1.6 Literata, Georgia, serif; }
+main { max-width: 46rem; margin: 0 auto; padding: 32px max(18px, env(safe-area-inset-right)) 72px max(18px, env(safe-area-inset-left)); }
+h1, h2, h3, .btn, .time { font-family: VT323, ui-monospace, monospace; font-weight: normal; line-height: 1.05; text-wrap: balance; }
+h1 { font-size: clamp(44px, 10vw, 64px); margin: 0 0 12px; color: var(--accent); }
+h2 { font-size: 36px; margin: 0 0 4px; color: var(--accent); }
+h3 { font-size: 26px; margin: 26px 0 4px; }
+p { margin: 0 0 14px; }
+a { color: var(--accent); overflow-wrap: anywhere; }
+a:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.lead { font-size: 20px; max-width: 38rem; }
+figure { margin: 26px 0; }
+img { display: block; max-width: 100%; height: auto; border: 2px solid var(--line); }
+figcaption { margin-top: 6px; font-size: 15px; color: var(--muted); }
+section { background: var(--paper); border: 2px solid var(--line); padding: 26px clamp(18px, 5vw, 38px) 20px; margin: 22px 0; }
+.time { display: block; font-size: 21px; color: var(--muted); margin-bottom: 14px; }
+ol, ul { margin: 0 0 16px; padding-left: 1.4em; }
+li { margin: 7px 0; padding-left: 4px; }
+code, kbd { font: .92em 'Courier Prime', monospace; background: var(--tint); padding: 1px 5px; overflow-wrap: anywhere; }
+.btn { display: inline-block; font-size: 26px; padding: 9px 20px; background: var(--accent); color: var(--accent-ink); text-decoration: none; box-shadow: 0 3px 0 #0003; }
+.note { background: var(--tint); padding: 13px 16px; margin: 18px 0; }
+.note.warn { background: none; border: 2px solid var(--warn); }
+.note p:last-child { margin: 0; }
+dl { display: grid; grid-template-columns: minmax(7rem, max-content) 1fr; gap: 6px 18px; margin: 10px 0 16px; }
+dt { font-weight: 600; } dd { margin: 0; }
+.phone { float: right; width: 190px; margin: 4px 0 14px 24px; }
+details { border-top: 2px dashed var(--line); padding: 11px 0; }
+summary { cursor: pointer; font-weight: 600; }
+details p { margin: 8px 0 4px; }
+@media (max-width: 540px) { dl { grid-template-columns: 1fr; gap: 0; } dd { margin-bottom: 10px; } .phone { float: none; width: 200px; margin: 20px auto; } }
+@media print { body { background: #fff; font-size: 12pt; } section { border: 0; padding: 0; } .btn { box-shadow: none; } details > * { display: block; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Getting started with Carver</h1>
+<p class="lead">Carver is a writing app for novels, scripts, songs and poems, set in a cabin on a rainy coast. It’s free, it runs on phones, tablets and computers, and your writing stays yours.</p>
+<p><a class="btn" href="./">Open Carver</a></p>
+<figure><img src="guide/desk.webp" width="1600" height="929" alt="Carver on a computer: the binder on the left, a page of writing in the middle, and a pixel-art window over the sea above it."><figcaption>The binder is on the left, your page is in the middle, and the inspector is on the right.</figcaption></figure>
+
+<section id="try">
+<h2>Try it right now</h2><span class="time">1 minute, no account</span>
+<p>Open Carver, press <b>Start a new project</b>, and write. Everything saves as you type.</p>
+<p>Until you do the setup below, your writing lives <b>only in that one browser</b>. Clearing the browser’s data would erase it. That’s fine for a look around, but set up a vault before you write anything you care about.</p>
+</section>
+
+<section id="private">
+<h2>Who can see your writing?</h2><span class="time">The short version: you</span>
+<p>Everyone who uses Carver opens the same web address, but that address is only the empty app. Your writing is kept in two places: on your own devices, and in a private “vault” in your own GitHub account. The person who sent you this link can’t see it, and you can’t see theirs.</p>
+<p>Like any online storage, the vault isn’t hidden from the company that hosts it. GitHub’s policy is not to look at private repositories except for security or legal reasons.</p>
+</section>
+
+<section id="account">
+<h2>Step 1: Make a GitHub account</h2><span class="time">3 minutes</span>
+<p>GitHub is a free service for storing files. Programmers use it for code. You’ll use it as a locked drawer.</p>
+<ol>
+<li>Sign up at <a href="https://github.com/signup">github.com/signup</a> and confirm your email address. The free plan is all you need.</li>
+<li>Write down your <b>username</b>. You’ll need it in step 4.</li>
+<li>Turn on two-factor authentication at <a href="https://github.com/settings/security">github.com/settings/security</a>, and keep the recovery codes somewhere safe.</li>
+</ol>
+</section>
+
+<section id="vault">
+<h2>Step 2: Make your vault</h2><span class="time">1 minute</span>
+<ol>
+<li>Open <a href="https://github.com/new">github.com/new</a>.</li>
+<li>For <b>Repository name</b>, type <code>carver-vault</code>.</li>
+<li>Choose <b>Private</b>. This is the one that matters.</li>
+<li>Leave everything else alone and press <b>Create repository</b>.</li>
+</ol>
+<p>You’ll land on a page of technical instructions. Ignore them. Carver fills the vault in by itself.</p>
+</section>
+
+<section id="key">
+<h2>Step 3: Make a key</h2><span class="time">3 minutes</span>
+<p>The key lets Carver open your vault and nothing else in your account.</p>
+<ol>
+<li>Open <a href="https://github.com/settings/personal-access-tokens/new">github.com/settings/personal-access-tokens/new</a>.</li>
+<li>Fill in the form:
+<dl>
+<dt>Token name</dt><dd><code>Carver</code></dd>
+<dt>Expiration</dt><dd>The longest choice offered</dd>
+<dt>Repository access</dt><dd><b>Only select repositories</b>, then pick <b>carver-vault</b></dd>
+<dt>Permissions</dt><dd>Under repository permissions, set <b>Contents</b> to <b>Read and write</b></dd>
+</dl></li>
+<li>Press <b>Generate token</b> and <b>copy</b> the key. It starts with <code>github_pat_</code>.</li>
+</ol>
+<div class="note warn"><p><b>GitHub shows the key only once.</b> Go straight on to step 4 with it copied. If you lose it, just make another. Treat it like a password: anyone who has it can read your writing.</p></div>
+</section>
+
+<section id="connect">
+<h2>Step 4: Install and connect</h2><span class="time">3 minutes</span>
+<figure class="phone"><img src="guide/phone.webp" width="700" height="1192" alt="Carver on a phone at night, with the writing page below the window."></figure>
+<h3>Install it</h3>
+<ul>
+<li><b>iPhone or iPad:</b> open Carver in <b>Safari</b>, tap <b>Share</b>, then <b>Add to Home Screen</b>. Leave <b>Open as Web App</b> on.</li>
+<li><b>Android:</b> open it in <b>Chrome</b>, tap <b>⋮</b>, then <b>Install app</b>.</li>
+<li><b>Mac:</b> in Safari, choose <b>File → Add to Dock</b>.</li>
+<li><b>Windows or Mac with Chrome or Edge:</b> click the install icon at the right end of the address bar.</li>
+</ul>
+<div class="note"><p><b>On iPhone and iPad, do the next part inside the installed app,</b> not in Safari. They keep separate storage, so connecting one doesn’t connect the other. Anything you wrote in Safari stays there too.</p></div>
+<h3>Connect your vault</h3>
+<ol>
+<li>In Carver, press the <b>gear</b> at the top right.</li>
+<li>Under <b>Sync across devices</b>, fill in:
+<dl>
+<dt>GitHub owner</dt><dd>Your GitHub username</dd>
+<dt>Repository</dt><dd><code>carver-vault</code></dd>
+<dt>Access token</dt><dd>Paste the key</dd>
+</dl></li>
+<li>Press <b>Connect</b>.</li>
+</ol>
+<figure><img src="guide/sync.webp" width="1100" height="1129" alt="The Sync across devices section of Carver’s settings, with the owner, repository and access token filled in."></figure>
+<p>When the small square at the top of Carver turns <b>green</b>, you’re done.</p>
+</section>
+
+<section id="more">
+<h2>Add your other devices</h2><span class="time">2 minutes each</span>
+<ol>
+<li>On the device that’s already connected, open the gear and press <b>Copy setup code</b>.</li>
+<li>Get the code to your other device privately. AirDrop is ideal. Don’t post it or email it around, because your key is inside it.</li>
+<li>On the new device, install Carver, open the gear, and press <b>Paste setup code</b>.</li>
+<li>Delete the message or note the code was in.</li>
+</ol>
+<p>Your projects appear a few seconds later. You can write on any of them, even without a signal. Carver catches up when you’re back online.</p>
+</section>
+
+<section id="around">
+<h2>Finding your way around</h2><span class="time">For when you’re ready to write</span>
+<dl>
+<dt>Binder</dt><dd>Your projects, folders and scenes. On a phone, tap <b>☰</b>. Press <b>⋯</b> beside anything to rename, move, export or delete it.</dd>
+<dt>Project types</dt><dd><b>+ Project</b> offers novels and fiction, screenplays, stage plays, and songs and poetry. Each has its own writing page.</dd>
+<dt>Corkboard</dt><dd>Open any folder to see its scenes as index cards you can rearrange.</dd>
+<dt>Inspector</dt><dd>Press <b>ⓘ</b> for the title, synopsis, notes and word target. <b>Take snapshot</b> keeps a copy of a scene before a big change.</dd>
+<dt>Upload</dt><dd>Open a folder and press <b>Upload</b> to bring in Word or text files as editable pages, or to keep PDFs and pictures.</dd>
+<dt>Compile</dt><dd>Turns a whole project into a manuscript, paperback, eBook or script, with a preview.</dd>
+<dt>Absolam</dt><dd>Underlines words that have older, stranger relatives. Tap one to see replacements. Typing pauses until you press <b>Done</b>.</dd>
+<dt>Radio</dt><dd>Six quiet stations for the cabin. On an iPhone, check that silent mode is off.</dd>
+<dt>Settings</dt><dd>The gear also holds the theme, typeface, sounds, weather and time of day.</dd>
+</dl>
+</section>
+
+<section id="help">
+<h2>If something goes wrong</h2><span class="time">Nothing here loses your writing</span>
+<details><summary>It says the repository wasn’t found</summary><p>Check the spelling of your username and <code>carver-vault</code>. If both are right, the key probably wasn’t given access to the vault. Make a new one and pick <b>carver-vault</b> under Repository access.</p></details>
+<details><summary>It says the token lacks permission, or can’t write</summary><p>The key’s <b>Contents</b> permission is missing or set to read-only. Make a new key with <b>Read and write</b>.</p></details>
+<details><summary>It was working, and now it says “Sync issue”</summary><p>Your key has most likely expired. Make a new one the same way as step 3, open the gear, paste it over the old one, and press <b>Save &amp; sync now</b>. Your writing is still on your device in the meantime.</p></details>
+<details><summary>A scene appeared twice, marked “conflict copy”</summary><p>The same scene was changed on two devices before they synced, so Carver kept both versions. Copy over anything you want to keep, then move the extra one to the Trash.</p></details>
+<details><summary>“Carver is open in another window”</summary><p>Only one window per device can write at a time. Press <b>Use Carver here</b> to carry on in that one.</p></details>
+<details><summary>I lost a device</summary><p>Delete its key at <a href="https://github.com/settings/personal-access-tokens">github.com/settings/personal-access-tokens</a>. It can no longer reach your vault. Any other device using the same key will need a new one.</p></details>
+<details><summary>Can I keep my own backup?</summary><p>Yes. Open the gear and press <b>Download backup</b>, ideally on a computer. It saves all your text in one file. PDFs and pictures you uploaded aren’t included, so keep the originals.</p></details>
+</section>
+<p><a class="btn" href="./">Open Carver</a></p>
+</main>
+</body>
+</html>

@@ -61,6 +61,10 @@ syncs your writing between devices through a private GitHub repository that you 
 - **eBook covers.** Add a cover image when compiling an eBook. It shows in the preview, is built into the EPUB, and syncs to your other devices.
 - **Three themes:** Driftwood (light), Foghorn (sepia) and Tidepool (dark).
 
+## Sharing it
+
+`app/guide.html` is a plain-language setup guide for anyone you share Carver with. It is published at `<your Carver address>/guide.html`.
+
 ## Installing it as an app
 
 Once Carver is online (step 1 below), open its address on each device:
